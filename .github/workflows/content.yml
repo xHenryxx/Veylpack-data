@@ -1,0 +1,54 @@
+name: Signed data
+on:
+  schedule:
+    - cron: '17 1,13 * * *'
+    - cron: '47 4,8,16,20 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+  issues: write
+concurrency: data-publisher
+jobs:
+  publish:
+    if: github.repository == 'xHenryxx/Veylpack-data' && github.ref == 'refs/heads/data'
+    timeout-minutes: 35
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit
+      - run: node publish.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && 'true' || '' }}
+      - if: hashFiles('payload.json') != ''
+        run: node sign.mjs
+        env:
+          KEY: ${{ secrets.CONTENT_ED25519 }}
+      - if: hashFiles('out/head.json') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          id=$(cat tag)
+          gh release create "$id" out/* --draft --target "$GITHUB_SHA" --title "Veylpack data $id" --notes "Signed data. See README for attribution and availability."
+          gh release view "$id" --json assets > uploaded.json
+          node -e "const fs=require('node:fs');const a=require('./uploaded.json').assets;for(const f of fs.readdirSync('out')){const b=fs.readFileSync('out/'+f);const r=a.find(x=>x.name===f);if(!r||r.size!==b.length||r.digest&&r.digest!=='sha256:'+require('node:crypto').createHash('sha256').update(b).digest('hex'))throw Error(f)}"
+          gh release edit "$id" --draft=false --latest
+      - run: test ! -f failed || (cat failed && exit 1)
+      - if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATE: ${{ job.status }}
+        run: |
+          title="Automated feed check"
+          n=$(gh issue list --state open --json title,number --jq '.[]|select(.title=="Automated feed check")|.number'|head -1)
+          if [ "$STATE" != success ] && [ -z "$n" ]; then
+            gh issue create --title "$title" --body "Check $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. Automatic retry on the next scheduled check."
+          elif [ "$STATE" = success ] && [ -n "$n" ]; then
+            gh issue close "$n" --comment 'The latest source checks passed.'
+          fi
