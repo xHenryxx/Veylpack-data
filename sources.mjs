@@ -1,3 +1,6 @@
+import {createHash} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+import localizations from './regions.cjs';
 import providerRows from './products.cjs';
 import assert from 'node:assert/strict';
 export const cm='https://downloads.s3.cardmarket.com/productCatalog/';
@@ -42,7 +45,14 @@ export function currency(text){
  return {USD:usd};
 }
 export function catalog(a,buffer){
- const cards={},ban={},images={},products={},locales={};
+ const cards={},ban={},images={},products={},locales=localizations(buffer,true);
+ // Fingerprints at the shipped dictionary's cut-off avoid re-shipping existing translations.
+ const base=JSON.parse(readFileSync(new URL('./translation-base.json',import.meta.url)));
+ for(const [key,v] of Object.entries(locales)){
+  if(!key.startsWith('text:'))continue;
+  for(const [l,t] of Object.entries(v))if(base[key]?.[l]===createHash('sha256').update(JSON.stringify(t)).digest('hex'))delete v[l];
+  if(!Object.keys(v).length)delete locales[key];
+ }
  for(const c of a){
   if(!Number.isSafeInteger(c.id)||!c.name)continue;
   const {card_images,card_prices,card_sets,banlist_info,misc_info,ygoprodeck_url,...body}=c;

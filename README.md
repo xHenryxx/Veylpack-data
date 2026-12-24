@@ -12,3 +12,5 @@ The latest release contains head.json. Verify its exact UTF-8 body with data.pub
 - [YGOJSON](https://github.com/iconmaster5326/YGOJSON) data including upstream contributions from Yugipedia, Yaml Yugi and YGOPRODeck. See YGOJSON-LICENSE.txt. The desktop app validates supported distribution rules before making new items playable.
 
 Market data is provided for informational use. No affiliation or endorsement by Konami, Cardmarket, TCGplayer or YGOPRODeck.
+
+Regional codes require matching YGOJSON print, card, rarity and locale records. Translation fingerprints represent the launch snapshot. Only additions and changes to those translations enter the feed. Keep this baseline immutable for compatible clients.
