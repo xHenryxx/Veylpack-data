@@ -21,6 +21,12 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci --ignore-scripts --no-audit
+      - run: node --test pricing.test.mjs
+      - uses: actions/cache@v4
+        with:
+          path: cache
+          key: tcgcsv-ygo-v1-${{ github.run_id }}
+          restore-keys: tcgcsv-ygo-v1-
       - run: node publish.mjs
         env:
           GH_TOKEN: ${{ github.token }}

@@ -8,36 +8,12 @@ export const ygo='https://db.ygoprodeck.com/api/v7/cardinfo.php?misc=yes';
 export const fx='https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml';
 export const archive='https://github.com/iconmaster5326/YGOJSON/releases/download/v1/aggregate.zip';
 export const norm=s=>String(s||'').trim().normalize('NFKC').toLowerCase().replace(/[\u2018\u2019]/g,"'").replace(/\s+/g,' ');
-const uniq=(m,key,val)=>m.set(key,m.has(key)?null:val);
-const positive=n=>+n>0&&+n<1e7&&Number.isFinite(+n);
-export function market(cards,singles,sealed,guide){
- const exp=new Map(),prices={},units={},cmIds=new Map();
- const offers=new Map(guide.map(x=>[x.idProduct,x.avg]));
- assert(offers.size>40000&&sealed.length>900&&singles.length>40000);
- for(const x of sealed){
-  if(![6,42,28,37].includes(x.idCategory)&&!/Structure Deck|Special Edition|Collector Tins/.test(x.categoryName))continue;
-  const unit=x.idCategory===6?'pack':x.idCategory===42?'box':/Structure Deck|Starter Deck/.test(x.categoryName)?'deck':'bundle';
-  const name=norm(x.name).replace(unit==='pack'?/ booster$/:unit==='box'?/ booster box$/:/ box set$/,'');
-  if(unit==='pack')uniq(exp,name,x.idExpansion);
-  const a=offers.get(x.idProduct);
-  const key=name+'|'+unit;
-  units[key]=Object.hasOwn(units,key)||!positive(a)?null:+a;
- }
- for(const x of singles)uniq(cmIds,x.idExpansion+'|'+norm(x.name),offers.get(x.idProduct));
- for(const c of cards){
-  const sets=c.card_sets||[],perSet=new Map();
-  for(const s of sets)uniq(perSet,norm(s.set_name),true);
-  for(const s of sets){
-   if(!s.set_code||!s.set_rarity)continue;
-   const name=norm(s.set_name),key=[c.id,s.set_code,norm(s.set_rarity)].join('|');
-   const eur=perSet.get(name)&&cmIds.get(exp.get(name)+'|'+norm(c.name));
-   const a=[positive(s.set_price)?+s.set_price:null,positive(eur)?+eur:null];
-   prices[key]=Object.hasOwn(prices,key)?null:a.some(Boolean)?a:null;
-  }
- }
- for(const list of [prices,units])for(const k in list)if(!list[k])delete list[k];
- assert(Object.keys(prices).length>6000&&Object.keys(units).length>500);
- return {prices,units};
+import {matches} from './pricing.mjs';
+export function market(cards,singles,sealed,guide,csv){
+ assert(guide.length>40000&&sealed.length>900&&singles.length>40000&&csv.length>30000);
+ const result=matches(cards,singles,sealed,guide,csv);
+ assert(Object.keys(result.prices).filter(k=>k.split('|').length===3).length>26000&&Object.keys(result.units).length>1500);
+ return result;
 }
 export function currency(text){
  const usd=Number(text.match(/currency=['"]USD['"] rate=['"]([\d.]+)['"]/)?.[1]);

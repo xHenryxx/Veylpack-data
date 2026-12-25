@@ -3,6 +3,7 @@ import {gzipSync,gunzipSync} from 'node:zlib';
 import {createHash,verify} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {cm,ygo,fx,archive,market,currency,catalog} from './sources.mjs';
+import {collect} from './tcgcsv.mjs';
 const repo='xHenryxx/Veylpack-data',base='https://github.com/'+repo+'/releases/download/';
 const sha=b=>createHash('sha256').update(b).digest('hex');
 const now=Date.now(),tag='vdata-'+now;
@@ -58,7 +59,8 @@ async function attempt(key,hours,fn){
  if(state.due[key]&&now<state.due[key]-600000&&!process.env.FORCE)return;
  const save=structuredClone(state);
  try{
-  const result=await fn();for(const [k,v] of Object.entries(result))await publish(k,v);
+  const result=await fn();for(const [k,v] of Object.entries(result))await publish(k,v,key==='prices'&&k==='prices'&&!save.pricingV2);
+  if(key==='prices')state.pricingV2=true;
   state.due[key]=state.due[key]?Math.max(now+interval-1800000,Math.min(now+interval,state.due[key]+interval)):now+interval;
  }catch(e){state=save;console.error(key,e.message);errors.push(key)}
 }
@@ -66,7 +68,7 @@ let db;
 const cards=async()=>{const c=db??=(await json(ygo)).data;assert(c.length>13000);return c};
 await attempt('currency',12,async()=>({fx:currency(String(await read(fx)))}));
 await attempt('prices',12,async()=>market(await cards(),(await json(cm+'productList/products_singles_3.json')).products,
- (await json(cm+'productList/products_nonsingles_3.json')).products,(await json(cm+'priceGuide/price_guide_3.json')).priceGuides));
+ (await json(cm+'productList/products_nonsingles_3.json')).products,(await json(cm+'priceGuide/price_guide_3.json')).priceGuides,await collect()));
 await attempt('catalog',168,async()=>catalog(await cards(),await read(archive)));
 if(errors.length)await fs.writeFile('failed',errors.join(', '));
 if(!Object.keys(state.streams).length||(!latest&&errors.length))throw Error('Incomplete initial data');
@@ -75,4 +77,3 @@ const keep=new Set(Object.values(state.streams).flat().filter(s=>s.tag===tag).ma
 for(const f of await fs.readdir(dir))if(!keep.has(f))await fs.unlink(dir+f);
 await fs.writeFile('payload.json',JSON.stringify({...state,created:now,tag}));
 await fs.writeFile('tag',tag);
-
