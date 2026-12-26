@@ -2,18 +2,19 @@
 import assert from 'node:assert/strict';
 import {refineFinishes} from './peers.mjs';
 import {guides} from './comparables.mjs';
-import {amount,collectible,sealedGuide,features,penalties,grade,label,title,printId,looseId,qualifiedId,displayPiece,positive,demand,supply,
- vintage,predict,shopPrice,trophy,paidOffer,cardGems,gemEUR,productType,referenceUnit,unitId} from './valuation.mjs';
+import {valueProducts} from './composition.mjs';
+import {amount,collectible,features,penalties,unitFeatures,unitPenalty,packageTitle,grade,label,title,printId,looseId,qualifiedId,displayPiece,positive,demand,supply,
+ vintage,predict,trophy,cardGems,gemEUR,referenceUnit,unitId} from './valuation.mjs';
 const round=n=>Math.round(n*1e4)/1e4;
 const median=a=>{
  const v=a.slice().sort((x,y)=>x-y),i=Math.floor(v.length/2);
  return v.length%2?v[i]:(v[i-1]+v[i])/2;
 };
 const push=(m,k,x)=>{if(!m.has(k))m.set(k,[]);m.get(k).push(x)};
-function fit(samples){
+function fit(samples,penalty=penalties){
  // Iteratively fit one categorical effect at a time. Penalize small cells
  // and downweight spikes over a factor of five from the previous prediction.
- const slots=penalties.map(()=>new Map()),res=new Float64Array(samples.length);
+ const slots=penalty.map(()=>new Map()),res=new Float64Array(samples.length);
  const weight=new Float64Array(samples.length).fill(1);
  samples.forEach(({x,eur},i)=>{
   res[i]=Math.log(eur);
@@ -24,7 +25,7 @@ function fit(samples){
   if(pass>=2)for(let i=0;i<res.length;i++)weight[i]=Math.min(1,Math.log(5)/Math.abs(res[i]));
   for(const [j,m] of slots.entries())for(const [key,idx] of m){
    const old=beta[key]||0;
-   let y=0,n=penalties[j];
+   let y=0,n=penalty[j];
    for(const i of idx){y+=weight[i]*(res[i]+old);n+=weight[i]}
    const next=y/n;
    beta[key]=next;
@@ -97,31 +98,38 @@ function editions(prices,csv,codes,year){
  }
  return {first,alternate:art.length>=8?round(median(art)):1,artPairs:art.length,editionPairs:ratios.get('all')?.length||0};
 }
-export function unitStats(units,years,fx,year,excluded=new Set()){
- const peers=new Map(),byRegion=new Map(),dates={},result={},display={},displayCount={};
+function unitDates(years){
+ const dates={};
  for(const [k,y] of Object.entries(years)){
   const [region,set]=k.split('|');
   dates[region+'|'+title(set)]=y;
+  for(const kind of ['pack','box','deck','bundle'])dates[region+'|'+packageTitle(region,set,kind)]=y;
  }
+ return (reg,name)=>dates[reg+'|'+name]||+name.match(/\b(?:19[89]\d|20\d\d)\b/)?.[0]||undefined;
+}
+export function unitStats(units,years,fx,year,excluded=new Set()){
+ const peers=new Map(),byRegion=new Map(),date=unitDates(years),result={},display={},displayCount={},training=[];
  const keys=new Set(Object.keys(units).map(k=>k.replace(/^usd\|/,'')));
  for(const k of keys){
   if(k.includes('|edition:')||excluded.has(k))continue;
   const [name,kind]=k.replace(/^ocg\|/,'').split('|'),reg=k.startsWith('ocg|')?'OCG':'TCG';
   const eur=amount([units['usd|'+k],units[k]],fx.USD);
   if(!positive(eur))continue;
-  const y=dates[reg+'|'+name],t=reg+'|'+kind;
+  const y=date(reg,name),t=reg+'|'+kind;
+  training.push({eur,x:unitFeatures(reg,kind,name,y,year)});
   push(peers,t,eur);
   if(y)push(peers,t+'|'+vintage(y,year),eur);
   if(kind==='box'&&y>=year-5){
    const pack=k.replace(/\|box$/,'|pack'),n=amount([units['usd|'+pack],units[pack]],fx.USD);
    const discount=eur/(n*(reg==='OCG'?30:24));
    // Restrict the comparison to plausibly standard displays.
-   if(n&&discount>=.60&&discount<=1.30)push(byRegion,reg,discount);
+   if(!excluded.has(pack)&&n&&discount>=.60&&discount<=1.30)push(byRegion,reg,discount);
   }
  }
  for(const [k,list] of peers)result[k]=[round(median(list)),list.length];
  for(const [k,list] of byRegion)if(list.length>=8){display[k]=round(median(list));displayCount[k]=list.length}
- return {units:result,display,displayCount};
+ const packBeta=training.length>=400?fit(training,unitPenalty.map(v=>.8*v)):null;
+ return {units:result,display,displayCount,packBeta,packTraining:training.length};
 }
 export function train(data,catalog,csv,fx,year,exclude=()=>false){
  const samples=[],awards=new Map(),prizes={};
@@ -183,27 +191,8 @@ export function valueCatalog(data,catalog,model,products){
    values['i|'+market+'|'+id]=[Math.max(.01,round(n)),issues?.length||0];
   }
  }
- // Public sealed-product estimates are fallbacks. The desktop engine uses
- // the exact selected slots/components when a recipe is available.
- for(const p of products){
-  const region=p.market,type=p.components?'bundle':productType(p.name);
-  const key=unitId(region,p.name,type),offer=shopPrice(p.name);
-  if(region==='MD'){
-   values['d|'+label(p.name)]=(paidOffer(p.name)/model.gem)||offer||(type==='deck'||p.rows.length>=40&&p.distribution==='preconstructed'?500:100);
-  }else if(!data.units[key]&&!data.units['usd|'+key]){
-   const full=p.distribution==='preconstructed'||type==='deck'||type==='prize'||type==='promo'&&p.rows.length<=3;
-   let contents=0,size=0;
-   for(const [raw,g,n,code,info] of p.rows){
-    const id=info?.id||label(raw),k=code?printId(region,id,code,g):looseId(region,g,p.name,raw);
-    const eur=amount(data.prices[qualifiedId(k,p.name,raw)]||data.prices[k],model.usd)||values['e|'+k]||individual(region,code,p.name)||collectible(model,region,code,g,p.name,raw,catalog.levels[id])?.eur||predict(model,region,id,grade(g),label(p.name),p.date,catalog.levels[id]);
-    contents+=eur*(n||1);size+=(n||1);
-   }
-   if(!full&&size)contents=contents/size*Math.min(size,region==='TCG'?9:5);
-   const est=sealedGuide(model,region,p.name,type)||sealedGuide(model,region,p.name,'bundle')||referenceUnit(model,region,type,p.date,full?size:0,contents);
-   assert(positive(est.eur),'Unvalued product '+p.ref);
-   values['p|'+p.ref]=Math.max(.01,round(est.eur));
-  }
- }
+ // The desktop engine uses any more precise local recipe and selections.
+ valueProducts(data,products,model,catalog.levels,values);
  console.log('Valued records',count,'public products',products.length,'trained on',model.training);
  return values;
 }
@@ -233,12 +222,13 @@ export function validation(data,catalog,csv,fx,year){
  // Test the fallback for a sealed item even in the absence of its contents.
  const keys=new Set(Object.keys(data.units).map(k=>k.replace(/^usd\|/,'')).filter(k=>!k.includes('edition:')&&holdout(k)));
  const fallback={...fit,...unitStats(data.units,catalog.years,fx,year,keys)};
+ const dates=unitDates(catalog.years);
  for(const k of keys){
   const [name,kind]=k.replace(/^ocg\|/,'').split('|'),reg=k.startsWith('ocg|')?'OCG':'TCG';
-  const date=catalog.years[reg+'|'+name];
+  const date=dates(reg,name);
   const eur=amount([data.units['usd|'+k],data.units[k]],fx.USD);
   if(!positive(eur)||!date||!errors[kind])continue;
-  errors[kind].push(referenceUnit(fallback,reg,kind,date,0,0).eur/eur);
+  errors[kind].push(referenceUnit(fallback,reg,kind,date,0,0,0,0,name).eur/eur);
  }
  const results=Object.fromEntries(Object.entries(errors).map(([k,a])=>[k,summarize(a)]));
  console.log('Validation, withheld prices',results);
@@ -250,6 +240,7 @@ export function validation(data,catalog,csv,fx,year){
 export function economy(cards,products,data,csv,fx,year=new Date().getUTCFullYear()){
  const catalog=catalogRows(cards,products,year);
  const model=train(data,catalog,csv,fx,year);
+ model.signals=data.signals||{};
  if(model.training>1000)model.validation=validation(data,catalog,csv,fx,year);
  const valuation=valueCatalog(data,catalog,model,products);
  return {prices:data.prices,units:data.units,valuation};

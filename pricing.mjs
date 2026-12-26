@@ -1,5 +1,5 @@
 // GPL-3.0-only. Observations require an identified printing, not a card-wide low.
-import {norm,label,grade,title,version,printId,unitId,displayPiece,retro,positive} from './valuation.mjs';
+import {norm,label,grade,title,version,printId,unitId,displayPiece,retro,positive,tinName} from './valuation.mjs';
 import {canonicalIssue,additionalIssues,separateIssues} from './issues.mjs';
 import {finishGroups} from './peers.mjs';
 export {norm};
@@ -16,7 +16,11 @@ function sealedOffer(row){
  if(row.label==='Retro Pack 2 (2020 Date Reprint) 4-Pack Box'&&row.group==='Retro Pack 2 (2020 Date Reprint)')
   return unitId('TCG','Retro Pack 2 — Box (NA, 2025)','bundle');
  const name=row.label.replace(/\s*\[(1st Edition|Unlimited Edition)\]$/i,'');
- if(lot.test(name)||imported.test(name)||/display/i.test(name))return;
+ if(lot.test(name)||imported.test(name)||/\b(display|set of \d+|\d+x|\d+-pack)\b/i.test(name))return;
+ if(tinName(name))return unitId('TCG',name,'bundle');
+ if(/ booster (?:pack|box) \(25th anniversary edition\)$/i.test(name))
+  return unitId('TCG',name,/ booster box /i.test(name)?'box':'pack');
+ if(/ mega pack$/i.test(name))return unitId('TCG',name,'pack');
  const kind=displayPiece(name)?'bundle':/booster pack$/i.test(name)?'pack':/booster box$/i.test(name)?'box':
  /(?:starter|structure) deck/i.test(name)?'deck':/special edition|tin$|legendary decks|collector.s box/i.test(name)?'bundle':null;
  if(kind)return unitId('TCG',name,kind)+(name===row.label?'':'|edition:'+version(row.label.slice(name.length).trim().slice(1,-1)));
@@ -31,13 +35,91 @@ function plain(x){
  if(short&&code[short[1]]===g)return name.slice(0,-short[0].length);
  return name.endsWith(suffix)?name.slice(0,-suffix.length):name;
 }
+// Some Japanese-only sets (e.g. LOCH) have no "(OCG)" in CM.
+// Require a single expansion, a single Japanese catalogue and broad
+// agreement on both checklists. Language or finish cannot follow from a
+// product's name or from the position of a row in the price guide.
+export function japaneseExpansions(cards,singles,sealed,csv,products){
+ const ambiguous=new Set(),japanese=new Map(),cm=new Map(),ids=new Map();
+ for(const p of products){
+  const n=title(p.name);
+  if(p.market==='TCG'||p.market==='OCG'&&p.region!=='jp')ambiguous.add(n);
+  else if(p.market==='OCG')unique(japanese,n,p);
+ }
+ for(const c of cards)for(const s of c.card_sets||[])ambiguous.add(title(s.set_name));
+ for(const x of csv)if(x.group)ambiguous.add(title(x.group));
+ for(const x of sealed){
+  if(lot.test(x.name))continue;
+  const n=title(x.name.replace(east,''));
+  if(!japanese.has(n)||ambiguous.has(n))continue;
+  if(!ids.has(n))ids.set(n,new Set());
+  ids.get(n).add(x.idExpansion);
+ }
+ for(const x of singles){
+  if(!cm.has(x.idExpansion))cm.set(x.idExpansion,new Set());
+  cm.get(x.idExpansion).add(label(x.name));
+ }
+ const result=new Map();
+ for(const [name,list] of ids){
+  const p=japanese.get(name),id=[...list][0];
+  const targets=cm.get(id);
+  if(!p||list.size!==1||!targets||targets.size<5)continue;
+  const names=new Set(p.rows.map(r=>label(r[0])));
+  let overlap=0;
+  for(const n of names)if(n&&targets.has(n))overlap++;
+  if(overlap>=5&&overlap>=.90*Math.max(names.size,targets.size))result.set(name,id);
+ }
+ return result;
+}
+// Calibrate secondary indications only on real, unambiguous sales. These
+// are weak observations about an identical SKU, never direct sale prices.
+function unitSignals(index,guide,units){
+ const rates=new Map(),items=new Map(guide.map(x=>[x.idProduct,x]));
+ const groups=k=>{
+  const [name,kind]=k.replace(/^ocg\|/,'').split('|');
+  const type=(k.startsWith('ocg|')?'ocg':'tcg')+'|'+kind;
+  return [kind,type,...(/\btin\b/.test(name)?[type+'|tin']:[])];
+ };
+ for(const [key,pair] of index){
+  if(!valid(pair?.[0]))continue;
+  const x=items.get(pair[1]);
+  for(const field of ['trend','low'])if(valid(x?.[field]))
+   for(const g of groups(key))append(rates,g+'|'+field,pair[0]/x[field]);
+ }
+ const medians=new Map();
+ for(const [k,list] of rates)if(list.length>=12){
+  list.sort((a,b)=>a-b);
+  medians.set(k,[list[Math.floor(list.length/2)],list.length]);
+ }
+ const result={};
+ for(const [k,pair] of index){
+  if(!pair||units[k]||units['usd|'+k])continue;
+  const x=items.get(pair[1]);
+  if(!x)continue;
+  const field=x.trend>=.1?'trend':'low';
+  if(!(x[field]>=.1))continue;
+  const match=groups(k).reverse().map(g=>medians.get(g+'|'+field)).find(Boolean);
+  if(!match)continue;
+  const [ratio,n]=match;
+  const point=x[field]*Math.min(2,Math.max(.5,ratio));
+  const backed=field==='trend'&&x.low>=point*.5&&x.low<=point*2;
+  result[k]=[Math.round(point*10000)/10000,field==='low'?'ask':backed?'supported':'trend',n,x.idProduct];
+ }
+ return result;
+}
 export function matches(cards,singles,sealed,guide,csv,products=[]){
- const offers=new Map(guide.map(x=>[x.idProduct,[x.avg,x.avg30,x.avg7].find(valid)]));
+ const jp=japaneseExpansions(cards,singles,sealed,csv,products);
+ // Prefer the broader matched market average. An isolated recent sale
+ // can otherwise depress or inflate an illiquid printing by orders of magnitude.
+ const offers=new Map(guide.map(x=>[x.idProduct,[x.avg30,x.avg7,x.avg].find(valid)]));
  const korea=new Map(),exp=new Map(),cm=new Map(),cmProducts=new Map(),us=new Map(),usProducts=new Map();
  const prices={},units={},refs={},hints={};
  for(const x of sealed){
-  const kind=({6:'pack',42:'box',28:'deck',36:'deck',31:'bundle',34:'bundle',37:'bundle'})[x.idCategory];
-  if(!kind||lot.test(x.name))continue;
+  // Three catalogue boxes carry the single-pack category. Never
+  // collapse an explicitly labelled box onto a matching loose pack.
+  const kind=x.idCategory===6&&/ booster box$/i.test(x.name)?'box':
+   x.idCategory===6&&/ box$/i.test(x.name)?'bundle':({6:'pack',42:'box',28:'deck',36:'deck',31:'bundle',34:'bundle',37:'bundle'})[x.idCategory];
+  if(!kind||lot.test(x.name)||kind!=='box'&&/\b(?:display|\d+x|set of \d+)\b/i.test(x.name))continue;
   if(x.idCategory===42&&x.name==='Retro Pack (2024 Reprint) Mini Box (4x Booster)'){
    unique(cmProducts,unitId('TCG','Retro Pack — Box (NA, 2024)','bundle'),[offers.get(x.idProduct),x.idProduct]);continue;
   }
@@ -50,7 +132,7 @@ export function matches(cards,singles,sealed,guide,csv,products=[]){
   }
   const name=x.name.replace(east,'');
   if(imported.test(name))continue;
-  const region=name!==x.name?'OCG':'TCG';
+  const region=name!==x.name||(x.idExpansion&&jp.get(title(name))===x.idExpansion)?'OCG':'TCG';
   unique(cmProducts,unitId(region,name,kind),[offers.get(x.idProduct),x.idProduct]);
   const key=region+'|'+title(name);
   if(!exp.has(key)||exp.get(key)===x.idExpansion)exp.set(key,x.idExpansion);
@@ -175,6 +257,6 @@ export function matches(cards,singles,sealed,guide,csv,products=[]){
  }
  additionalIssues(cards,canonical,add,us,hints,seen);
  for(const [k,a] of out)if(a){prices[k]=a[0];refs['q|'+k]=a[1]}
- console.log('Market audit',{direct,ambiguous,exceptional,ocg});
- return {prices,units,refs,hints,finishes:finishGroups(products,singles,exp,offers)};
+ console.log('Market audit',{direct,ambiguous,exceptional,ocg,japanese:jp.size});
+ return {prices,units,refs,hints,signals:unitSignals(cmProducts,guide,units),finishes:finishGroups(products,singles,exp,offers)};
 }

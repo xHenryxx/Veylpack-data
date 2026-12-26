@@ -34,7 +34,79 @@ export function qualifiedId(key,set,name,edition=''){
   issue+=' (worldwide english)';
  return key+'|'+issue+'|'+label(name);
 }
-export const unitId=(region,name,kind)=>(region==='OCG'?'ocg|':'')+title(name)+'|'+kind;
+// Distinguish a specific sealed tin from its annual assortment, a loose
+// Mega Pack, a display or an entire case. No fuzzy matches on character names.
+export function tinName(name){
+ const n=label(name);
+ const color=n.match(/^duelist pack collection tins? (200[89]|2010) - (blue|green|red|yellow|purple)$/);
+ if(color)return 'duelist pack collection tin '+color[1]+' - '+color[2];
+ const mega=n.match(/^(201[4-8]) mega-tins?(?: - |: | \[| )(.+?)(?:\]| tin)?$/);
+ if(mega){
+  const aliases={
+   '2014':{'brotherhood of the fire fist - tiger king':'fire fist','fire fists':'fire fist','bujintei susanowo':'bujin'},
+   '2016':{'kaiba':'kaiba & obelisk','yugi':'yugi & slifer'},
+   '2017':{'kaiba':'seto kaiba','yugi':'yugi muto & yami yugi'},
+   '2018':{'jaden':'jaden yuki','yusei':'yusei fudo'}
+  };
+  const id=mega[2].replace(/^"|"$/g,'');
+  if(/\b(?:set of|case|mega.pack|display|packs?|booster|tins?)\b/.test(id))return;
+  return mega[1]+' mega-tin - '+(aliases[mega[1]]?.[id]||id);
+ }
+ const edition=n.match(/^(?:booster pack collectors|collectible|collector's|exclusive) tins(?: exclusive)? (20\d\d)(?: wave [\d.]+)?(?: - |: )(.+?)(?: collectible tin| tin)?$/)
+  ||n.match(/^(20\d\d) (?:exclusive )?(?:collectible tins(?: wave [\d.]+)? - |collectors? tin: (?:wave [\d.]+ - )?)(.+)$/);
+ if(!edition)return;
+ const exclusive=/\bexclusive\b/.test(n);
+ const id=edition[2].replace(/^"|"$/g,'').replace(/^(?:white|red|yellow) - /,'');
+ const aliases={
+  '2002':{'b. skull dragon':'black skull dragon','red-eyes b. dragon':'red-eyes black dragon'},
+  '2009':{'jack':'jack atlas','crow':'crow hogan','yusei':'yusei fudo','earthbound immortals':'earthbound immortal wiraqocha rasca'},
+  '2011':{'no. 17 leviath dragon':'number 17: leviathan dragon','illumiknight':'number 10: illumiknight'}
+ };
+ return edition[1]+(exclusive?' exclusive':'')+' collectible tin - '+(aliases[edition[1]]?.[id]||id);
+}
+export function packageTitle(region,name,kind){
+ const n=title(name);
+ if(region!=='TCG')return n;
+ if(kind==='deck'){
+  const structure=n.match(/^(.+) structure deck$/);
+  if(structure)return 'structure deck: '+structure[1];
+  if(n==='structure deck: marik (tcg)')return 'structure deck: marik';
+  if(n==="starter deck: yu-gi-oh! 5d's")return "5d's starter deck 2008";
+  if(n==="starter deck: yu-gi-oh! 5d's 2009")return "5d's starter deck 2009";
+ }
+ if(kind==='bundle'){
+  if(n==='gx next generation')return 'gx next generation: special edition';
+  if(/^speed duel(?: gx)?: (duelists of shadows|midterm destruction|midterm paradox|streets of battle city|battle city finals)$/.test(n))return n+' box';
+  if(/^legendary collection (2: the duel academy years|3: yugi's world|4: joey's world)$/.test(n))return n.split(':')[0];
+  if(/^the dark side of dimensions movie pack: (?:secret|special|gold) edition$/.test(n))return n;
+  if(/^yu-gi-oh! the dark side of dimensions movie pack:? (?:secret|special|gold) edition$/.test(n))
+   return n.slice(10).replace(/pack:? /,'pack: ');
+  if(n==='hidden arsenal 5: steelswarm invasion: special edition')return 'hidden arsenal 5: special edition';
+  if(/ special edition$/.test(n))return n.replace(/:? special edition$/,': special edition');
+  if(n==='collectible tins 2012 wave 2.5')return '2012 collectible tin - prophecy destroyer';
+  if(n==='2012 premium collection tin')return 'premium collection tin';
+  if(n==='2013 zexal collection tin')return 'zexal collection tin';
+  if(n==='2011 duelist pack tin')return 'duelist pack collection tin 2011';
+  return tinName(n)||n;
+ }
+ if(kind==='pack'||kind==='box'){
+  if(/^dark revelation volume [1-4]$/.test(n))return n.replace(' volume','');
+  if(/^hidden arsenal (?:4: trishula's triumph|7: knight of stars)$/.test(n))return n.split(':')[0];
+  if(n==='gold series')return 'gold series 1';
+  if(n==='gold series 2009')return 'gold series 2';
+  if(n==='gold series: haunted mine')return 'gold series 5: haunted mine';
+  if(n==='premium pack (tcg)')return 'premium pack 1';
+  if(n==='premium pack 2 (tcg)')return 'premium pack 2';
+  if(/^(legend of blue[- ]eyes white dragon|metal raiders|spell ruler|pharaoh's servant|invasion of chaos|dark crisis) (?:booster (?:pack|box) )?\(?25th anniversary edition\)?$/.test(n))
+   return n.replace('blue-eyes','blue eyes').replace(/ (?:booster (?:pack|box) )?\(?25th anniversary edition\)?$/,' (25th anniversary edition)');
+  if(/^(201[4-8]) mega-tins? mega[- ]pack$/.test(n))return n.slice(0,4)+' mega-tin mega pack';
+  if(/^2025 mega[- ]pack(?: mega pack)?$/.test(n))return '2025 mega-pack';
+  const mega=n.match(/^legendary collection (2|3|4|5d's)(?::| -)?(?: the duel academy years| yugi's world| joey's world)? mega pack$/);
+  if(mega)return 'legendary collection '+mega[1]+': mega pack';
+ }
+ return n;
+}
+export const unitId=(region,name,kind)=>(region==='OCG'?'ocg|':'')+packageTitle(region,name,kind)+'|'+kind;
 // The early Korean core reprints used a different pack count from Japan.
 // Keep the scope explicit so that later reissues never inherit this size.
 export function koreanDisplay(name){
@@ -110,7 +182,7 @@ export function productType(name){
  if(displayPiece(name)||/\bduel set(?: 2)?$|with framed stamp set$/i.test(name))return 'bundle';
  if(/deck|starter|structure/i.test(name))return 'deck';
  if(/tin\b|box set|legendary collection|special edition|collector.s box/i.test(name))return 'bundle';
- if(/promo|jump|magazine|book|preview|tournament|sneak peek|lost art|league pack|pack vol\./i.test(name))return 'promo';
+ if(/promo|jump|magazine|book|preview|tournament|sneak peek|lost art|league pack|pack vol\.|^duelist league(?! demo)|participation cards?$/i.test(name))return 'promo';
  return 'pack';
 }
 // A log-linear price index. Sparse interactions shrink to their parent cohorts.
@@ -211,9 +283,59 @@ export function acquisition(gems,method,unitPrice=gemEUR){
  return {kind:'acquisition',method,source:'MD',gems,eur:gems*unitPrice};
 }
 
-// Unit priors use the unit's own packaging, never a case or arbitrarily
-// multiplied pack. Geometric pooling limits the impact of a single chase card.
-export function referenceUnit(model,region,kind,year,count,contents,packPrice,boxSize){
+export function sealedSignal(model,key,estimate){
+ const signal=model.signals?.[key];
+ if(!signal||!positive(estimate?.eur))return estimate;
+ const [indicative,level,peers,id]=signal;
+ if(!positive(indicative))return estimate;
+ // Log-space pooling with a tighter cap on unconfirmed asking lows.
+ const [limit,weight]=level==='supported'?[40,.90]:level==='trend'?[25,.78]:[8,.44];
+ const ratio=clamp(indicative/estimate.eur,1/limit,limit);
+ return {eur:estimate.eur*ratio**weight,source:'CM:'+id,method:'calibrated-'+level,reference:key,peers};
+}
+// Fit a dated sealed-price reference independently of individual cards.
+// Subgroups are deliberately broad. Small families shrink towards the
+// physical format, issue year, region and the global sealed market.
+export function sealedFamily(name){
+ const n=title(name);
+ if(/tin\b/.test(n))return 'tin';
+ if(/structure deck|structure pack/.test(n))return 'structure';
+ if(/starter deck|starter box/.test(n))return 'starter';
+ if(/duelist pack\b/.test(n))return 'duelist';
+ if(/speed duel/.test(n))return 'speed';
+ if(/premium pack/.test(n))return 'premium';
+ if(/quarter century|rarity collection|legendary collection|gold series|premium gold|maximum gold/.test(n))return 'collectible';
+ if(/tournament pack|turbo pack|champion pack|ots pack|prize|world championship|sneak peek|league pack|participation/.test(n))return 'event';
+ if(/special edition|super edition|advance edition|deluxe edition|power-up/.test(n))return 'special';
+ if(/legendary|box set|collection box|collector|duel set/.test(n))return 'collection';
+ if(/anniversary|25th|reprint/.test(n))return 'reprint';
+ if(/movie|theater|animation|anime|dragon of legend/.test(n))return 'screen';
+ if(/battle pack|hidden arsenal|duel terminal|deck build|theme pack/.test(n))return 'side';
+ return 'regular';
+}
+export const unitPenalty=[0,5,1.5,4,3,7,9,10,5,8,7,9,12,10,10,15,20];
+export function unitFeatures(region,kind,name,year,now){
+ const category=sealedFamily(name),a=vintage(year,now);
+ const y=a==='?'?'?':Number.parseInt(year);
+ const span=a==='?'?'?':Math.floor((now-y)/3);
+ const premium=label(name).includes('1st edition')?'first':'standard';
+ const letter=kind==='pack'||kind==='box'?'booster':kind;
+ const band=year>=2023?'recent':year>=2015?'modern':year>=2008?'mid':year>=1996?'early':'?';
+ return ['base','region:'+region,'unit:'+kind,'format:'+region+kind,
+   'age:'+a,'date:'+y,'stage:'+span,'countryAge:'+region+a,
+   'series:'+category,'group:'+letter+category,'origin:'+region+category,
+   'unitAge:'+kind+a,'shape:'+kind+region+a,'seriesAge:'+category+band,
+   'formatYear:'+letter+y,'era:'+region+letter+band,'edition:'+premium];
+}
+export function sealedPrior(model,region,kind,name,year){
+ const beta=model.packBeta;
+ if(!beta||!['pack','box','bundle','deck'].includes(kind))return;
+ const y=year||label(name).match(/\b(?:19[89]\d|20\d\d)\b/)?.[0];
+ const x=unitFeatures(region,kind,name,y,model.year);
+ return Math.exp(clamp(x.reduce((s,k)=>s+(beta[k]||0),0),-4,9));
+}
+// Geometric pooling limits the impact of a single chase card.
+export function referenceUnit(model,region,kind,year,count,contents,packPrice,boxSize,name=''){
  const a=vintage(year,model.year),type=region+'|'+kind;
  const own=model.units?.[type+'|'+a],all=model.units?.[type],jp=region==='OCG';
  const anchor=jp?((parseInt(year)>=2026?198:parseInt(year)<=2022?165:176)/model.jpy):4.49/model.usd;
@@ -231,7 +353,10 @@ export function referenceUnit(model,region,kind,year,count,contents,packPrice,bo
  if(kind==='box')retail=anchor*(boxSize||(jp?30:24));
  const base=all?Math.sqrt(all[0]*retail):retail;
  const w=own?own[1]/(own[1]+4):0;
- const prior=w?Math.exp(w*Math.log(own[0])+(1-w)*Math.log(base)):base;
+ const broad=w?Math.exp(w*Math.log(own[0])+(1-w)*Math.log(base)):base;
+ const fitted=name&&sealedPrior(model,region,kind,name,year);
+ const share=kind==='pack'||kind==='box'?.75:1;
+ const prior=positive(fitted)?fitted**share*broad**(1-share):broad;
  const weight=!positive(contents)?0:kind==='bundle'?.78:kind==='deck'?.46:kind==='pack'?.28:.65;
  const ratio=kind==='bundle'?[.15,8]:kind==='deck'?[.25,4]:[.2,5];
  return {eur:weight?prior*clamp(contents/prior,...ratio)**weight:prior,

@@ -32,3 +32,22 @@ test('Korean language expansion needs an actual independent checklist and unique
  assert(!get([{...p,kr:[...p.kr,[7,'Common','SET-KR023','',12,'Example card']]}]).prices[k]);
  assert(!get([p],singles,[cm,{...cm,idExpansion:613}]).prices[k]);
 });
+
+test('unmarked Japanese sets require independent names, compatible contents and unique expansion',()=>{
+ const rows=Array.from({length:10},(_,i)=>['Item '+i,'Ultra Rare',1,'JP1-JP00'+i,{id:20+i}]);
+ const p={market:'OCG',region:'jp',name:'Collection',rows};
+ const sealed=[{idProduct:200,idCategory:6,idExpansion:11,name:'Collection Booster'}];
+ const cm=rows.map(([name],i)=>({idProduct:100+i,idExpansion:11,name}));
+ const guide=[{idProduct:100,avg:1,avg7:6.4,avg30:6.7},{idProduct:200,avg:6}];
+ const get=(products=[p],s=cm,l=sealed)=>matches([],s,l,guide,[],products);
+ const k='ocg|20|JP1-JP000|ultra rare',u='ocg|collection|pack';
+ const result=get();
+ assert.equal(result.prices[k][1],6.7);assert.equal(result.units[u],6);
+ assert(!result.units['collection|pack']);
+ assert(!get([p,{...p,market:'TCG',region:'en'}]).prices[k]);
+ assert(!get([{...p,region:'ae'}]).prices[k]);
+ assert(!get([p],cm.slice(0,7)).prices[k]);
+ assert(!get([p],[...cm,...[1,2,3].map(n=>({idExpansion:11,name:'Other '+n}))]).prices[k]);
+ assert(!get([p],[...cm,{...cm[0],idProduct:201}]).prices[k]);
+ assert(!get([p],cm,[...sealed,{...sealed[0],idExpansion:15}]).prices[k]);
+});
