@@ -16,7 +16,7 @@ export function market(cards,singles,sealed,guide,csv,aggregate,rates){
  assert(guide.length>40000&&sealed.length>900&&singles.length>40000&&csv.length>30000);
  const products=providerRows(aggregate,true);
  assert(products.length>2300);
- const result=matches(cards,singles,sealed,guide,csv,products);
+ const result=matches(cards,singles,sealed,guide,csv,products,rates);
  assert(Object.keys(result.prices).filter(k=>k.split('|').length===3).length>26000&&Object.keys(result.units).length>1500);
  assert(Object.keys(result.prices).filter(k=>k.startsWith('ocg|')).length>3000);
  const current=calibrate(result,cards,products,singles,guide,rates);

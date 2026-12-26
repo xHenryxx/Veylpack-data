@@ -1,5 +1,6 @@
 // GPL-3.0-only. Observations require an identified printing, not a card-wide low.
 import {norm,label,grade,title,version,printId,unitId,displayPiece,retro,positive,tinName,printingName,japaneseTitle} from './valuation.mjs';
+import {acceptsUnit} from './vintage-sealed.mjs';
 import {magazine,limitedArt} from './magazines.mjs';
 import {structurePeers} from './indicators.mjs';
 import {promotional} from './promotional.mjs';
@@ -129,7 +130,7 @@ function unitSignals(index,guide,units){
  }
  return result;
 }
-export function matches(cards,singles,sealed,guide,csv,products=[]){
+export function matches(cards,singles,sealed,guide,csv,products=[],fx={}){
  const jp=japaneseExpansions(cards,singles,sealed,csv,products);
  const groups=regionalSeals(jp,products,sealed,singles);
  // Prefer the broader matched market average. An isolated recent sale
@@ -187,6 +188,12 @@ export function matches(cards,singles,sealed,guide,csv,products=[]){
   return k;
  };
  for(const [k,v] of cmProducts)if(valid(v?.[0])){
+  if(!acceptsUnit(k,+v[0],sales.get(v[1]),fx)){
+   // Remove it from the comparables fit too. A separate US quote can
+   // still be admitted, otherwise use the dated regional range.
+   cmProducts.set(k,null);
+   continue;
+  }
   for(const key of new Set([k,typed(k)])){units[key]=+v[0];refs['u|'+key]='CM:'+v[1]}
  }
  for(const [k,v] of usProducts)if(valid(v?.[0])){

@@ -5,6 +5,7 @@ import {label,grade,unitId} from './valuation.mjs';
 import {collectors} from './collector-tiers.mjs';
 import {regionalBands} from './regional-bands.mjs';
 import {reviewedIssues} from './reviewed-issues.mjs';
+import {reviewedSeals} from './vintage-sealed.mjs';
 import {terminalGuides} from './terminal-guides.mjs';
 export function guides(fx={}){
  const items={},unit={},asOf='2026-12-26';
@@ -474,7 +475,6 @@ export function guides(fx={}){
  for(const [name,a,b] of [
   ['Booster Pack Collectors Tin 2003',16500,33600],
   ['Booster Pack Collectors Tin 2004',20200,47800],
-  ['Booster Pack Collectors Tin 2005',8200,21350],
   ['Booster Pack Collectors Tin 2006',9300,15600],
   ['Booster Pack Collectors Tin 2007',12500,26600],
   ['Collectors Tin 2009',9000,13400]
@@ -565,6 +565,7 @@ export function guides(fx={}){
  collectors({jp,loose,sealed});
  reviewedIssues({jp,numbered,fx});
  terminalGuides({jp,add,items});
+ for(const [key,[lo,hi,currency]] of reviewedSeals)add(unit,key,'sealed-archive',currency,lo,hi);
  regionalBands({fx,items,unit,add});
  return {items,unit,asOf};
 }
