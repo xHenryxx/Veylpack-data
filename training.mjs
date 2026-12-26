@@ -4,7 +4,7 @@ import {refineFinishes} from './peers.mjs';
 import {guides} from './comparables.mjs';
 import {valueProducts} from './composition.mjs';
 import {amount,collectible,features,penalties,unitFeatures,unitPenalty,packageTitle,grade,label,title,printId,looseId,listedId,qualifiedId,displayPiece,positive,demand,supply,
- vintage,predict,trophy,cardGems,gemEUR,referenceUnit,unitId} from './valuation.mjs';
+ vintage,predict,trophy,cardGems,gemEUR,referenceUnit,sealedGuide,unitId} from './valuation.mjs';
 const round=n=>Math.round(n*1e4)/1e4;
 const median=a=>{
  const v=a.slice().sort((x,y)=>x-y),i=Math.floor(v.length/2);
@@ -156,7 +156,7 @@ export function valueCatalog(data,catalog,model,products){
  const values={'@model':model,...data.refs};
  const count={},issueValues=new Map();
  const individual=(region,code,set)=>!code&&region==='TCG'&&displayPiece(set)?
-  amount([data.units['usd|'+unitId(region,set,'bundle')],data.units[unitId(region,set,'bundle')]],model.usd):null;
+  amount([data.units['usd|'+unitId(region,set,'bundle')],data.units[unitId(region,set,'bundle')]],model.usd)||sealedGuide(model,region,set,'bundle')?.eur:null;
  const comparable=r=>individual(r.region,r.code,r.set)||collectible(model,r.region,r.code,r.g,r.set,r.name,catalog.levels[r.id],positive(adjustments[r.key]?.[0]))?.eur;
  for(const [id,p] of Object.entries(catalog.levels))values['c|'+id]=p;
  for(const [key,y] of Object.entries(catalog.years))values['y|'+key]=y;

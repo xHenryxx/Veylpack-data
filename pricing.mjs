@@ -1,5 +1,6 @@
 // GPL-3.0-only. Observations require an identified printing, not a card-wide low.
 import {norm,label,grade,title,version,printId,unitId,displayPiece,retro,positive,tinName,printingName,japaneseTitle} from './valuation.mjs';
+import {usSealed} from './us-sealed.mjs';
 import {canonicalIssue,additionalIssues,separateIssues,printedNames,unindexedIssues} from './issues.mjs';
 import {finishGroups,checklistName} from './peers.mjs';
 import {completeReleases,linkInserts,annualGifts,unnumbered,printTreatments,foilComparison,serialPeers,demoAndTokens} from './regional.mjs';
@@ -13,6 +14,8 @@ const east=/\s*\((?:ocg|japanese)\)/gi;
 const imported=/\b(?:korean|chinese|asian english|asian-english|japanese|ocg)\b/i;
 function sealedOffer(row){
  if(row.code||row.rarity)return;
+ const identified=usSealed(row);
+ if(identified)return identified;
  if(row.label==='Retro Pack Box (4-Pack)'&&row.group==='Retro Pack (2020 Date Reprint)')
   return unitId('TCG','Retro Pack — Box (NA, 2024)','bundle');
  if(row.label==='Retro Pack 2 (2020 Date Reprint) 4-Pack Box'&&row.group==='Retro Pack 2 (2020 Date Reprint)')

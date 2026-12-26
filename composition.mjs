@@ -72,8 +72,8 @@ export function valueProducts(data,products,model,levels,values){
    const items=p.rows.map(([raw,g,n,code,info])=>{
     const id=info?.id||label(raw);
     const k=!code?looseId(region,g,p.name,raw):region==='TCG'&&!info?.id?listedId(code,g,p.name,raw):printId(region,id,code,g);
-    const display=!code&&region==='TCG'&&displayPiece(p.name)&&direct(unitId(region,p.name,'bundle'));
-    const eur=amount(data.prices[qualifiedId(k,p.name,raw)]||data.prices[k],model.usd)||values['e|'+k]||display||
+    const display=!code&&region==='TCG'&&displayPiece(p.name)&&(direct(unitId(region,p.name,'bundle'))||guide?.eur);
+    const eur=amount(data.prices[qualifiedId(k,p.name,raw)]||data.prices[k],model.usd)||display||values['e|'+k]||
      collectible(model,region,code,g,p.name,raw,levels[id])?.eur||predict(model,region,id,grade(g),label(p.name),p.date,levels[id],code);
     return {eur,n:n||1,g};
    });

@@ -18,6 +18,13 @@ export function guides(fx={}){
 
  // A published pre-release MSRP and an ungraded product range.
  // Use the range only on the matching TCG bundle, never a case or booster.
+ // Precious metal / numbered display pieces. Only the publisher's original
+ // per-card MSRP remains applicable if the ordinary sealed quote vanishes.
+ for(const [name,usd] of [
+  ['Masterpiece Series: Platinum Blue-Eyes White Dragon',1000],
+  ['Masterpiece Series: Platinum Dark Magician',1300],
+  ['Stainless Steel Card: Dark Magician Girl',149.99]
+ ])add(unit,unitId('TCG',name,'bundle'),'msrp','USD',usd,usd);
  add(unit,unitId('TCG','Maze of Machines','pack'),'msrp','USD',4.49,4.49);
  add(unit,unitId('TCG','Samurai Assault','bundle'),'sealed-us','USD',65,110);
 
@@ -74,6 +81,24 @@ export function guides(fx={}){
  const won=fx.KRW>500&&fx.KRW<4000?fx.KRW:1427.52;
  const kr=(key,g,a,b)=>numbered('OCG',key,g,'regional','EUR',a/won,b/won);
  const asian=(key,g,a,b)=>numbered('OCG',key,g,'regional','USD',a,b);
+ kr('ESP2-KR067',sc,270000,410000);
+ kr('MFC-KR000',sc,115000,185000);
+ asian('CL01-SC004',pr,44,150);
+ jp('308-057','Ultimate Rare','regional',7900,14400);
+ jp('QCAC-JP019',qc,'regional',6900,39000);
+ jp('QCAC-JP021',qc,'regional',9900,29800);
+ // An ungraded set of five Ultimate pieces is not five QCSR heads.
+ for(const n of [76,77,78,79,80]){
+  asian('ES01-AE0'+n,'Ultimate Rare',18,61);
+  if(n===76)asian('ES01-AE076',qc,145,330);
+  else asian('ES01-AE0'+n,qc,40,90);
+ }
+ for(const [n,lo,hi] of [[3,20,45],[4,32,70],[6,10,24],[31,8,15],[32,36,82],
+    [33,16,38],[34,12,30],[35,22,47],[36,25,54],[39,48,110],[63,4,11],
+    [66,11,26],[67,16,37],[68,9,18],[69,14,25],[70,12,29]])
+  asian('ES01-AE'+String(n).padStart(3,'0'),qc,lo,hi);
+ for(const [n,lo,hi] of [[3,5,11],[32,13,31],[39,11,27],[66,6,14],[68,3,7],[69,3,8]])
+  asian('ES01-AE'+String(n).padStart(3,'0'),'Ultimate Rare',lo,hi);
  kr('MVP1-KRQV7',qc,135000,213000);
  kr('SD6-KRSE1',sc,49000,128000);
  asian('BB01-SC001',qc,24,53);

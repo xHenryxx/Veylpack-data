@@ -540,7 +540,7 @@ export function unitFeatures(region,kind,name,year,now){
  const span=a==='?'?'?':Math.floor((now-y)/3);
  const premium=label(name).includes('1st edition')?'first':'standard';
  const letter=kind==='pack'||kind==='box'?'booster':kind;
- const band=year>=2023?'recent':year>=2015?'modern':year>=2008?'mid':year>=1996?'early':'?';
+ const band=y>=2023?'recent':y>=2015?'modern':y>=2008?'mid':y>=1996?'early':'?';
  return ['base','region:'+region,'unit:'+kind,'format:'+region+kind,
    'age:'+a,'date:'+y,'stage:'+span,'countryAge:'+region+a,
    'series:'+category,'group:'+letter+category,'origin:'+region+category,
