@@ -64,8 +64,59 @@ export function tinName(name){
  };
  return edition[1]+(exclusive?' exclusive':'')+' collectible tin - '+(aliases[edition[1]]?.[id]||id);
 }
+// Compare only catalogue spellings of the same symbol. Preserve numbers,
+// language, edition, format, expansion and alternate-art descriptions.
+export const printingName=s=>label(s).replace(/[☆★]/g,'').replace(/\bmaliss <([pqc])>/g,'maliss $1');
+// An English Limited Pack can have two or three known treatments with
+// identical collector number and rarity. Some issues only exist stamped.
+export function limitedKey(code,g,name,logo=false,art=false){
+ if(!/^2[56]LP-EN\d{3}$/.test(code)||!name)return;
+ const alternate=art||/\(alternate artwork\)/i.test(name);
+ const n=printingName(name).replace(/ \(alternate artwork\)/g,'');
+ const stamped=logo||code==='25LP-EN000'||code==='26LP-EN001';
+ return ['limited',code,grade(g),n,alternate?'alternate':stamped?'emblem':'plain'].join('|');
+}
+// Konami identifies the standard and extended Ultras with the same
+// number. Only Starlights and serials are unambiguously extended.
+export function magnificentKey(code,g,name){
+ if(!name||!/^MAM[SO]-EN0(?:0[1-9]|1[0-8])$|^MAMO-EN0(?:19|20)$|^MAMS-EN12[0-5]$/.test(code))return;
+ const n=printingName(name),base=n.replace(/ \(extended art\)$/,'');
+ const special=Number(code.slice(-3))>18;
+ const rarity=grade(g);
+ if(!['ultra rare','starlight rare','grand master rare'].includes(rarity)||special&&rarity==='grand master rare')return;
+ const extended=n!==base||special||rarity!=='ultra rare';
+ return ['magnificent',code,rarity,base,extended?'extended':'plain'].join('|');
+}
+export function demoKey(code,g,name){
+ if(!/^26DE-EN[A-L]\d{2}$/.test(code)||grade(g)!=='common'||!name)return;
+ return '26DE|common|'+printingName(name);
+}
+export function tokenKey(code,g,name){
+ if(!/^TKN3-EN00[1-9]$/.test(code)||grade(g)!=='common')return;
+ const printed=['','grinder','skyblaster','moon','regenerating rose','sinister seed','double dude','phantasm','lamb','metal fiend'];
+ if(printed[Number(code.at(-1))]+' token'===printingName(name))return 'token|'+code+'|common';
+}
+export function sheepKey(code,g,name){
+ if(!/^TKN1-EN00[1-4]$/.test(code)||grade(g)!=='common')return;
+ const color=['','blue','yellow','orange','pink'][Number(code.at(-1))];
+ if(![color+' sheep token','token (card)','token'].includes(label(name)))return;
+ return 'token|'+code+'|'+color;
+}
+export function japaneseTitle(name){
+ const n=title(name);
+ if(/^(?:expert edition|duelist legacy) volume\.? ?[1-5]$/.test(n))return n.replace(/volume\.? ?/,'volume.');
+ if(/^vol\. ?[1-7]$/.test(n))return n.replace('vol. ','vol.');
+ if(/^deck[ -]build pack: /.test(n))return n.replace('deck build','deck-build').replace(': dark savers',': dark saviors');
+ if(/^speed start deck (link|synchro) edition$/.test(n))return n.replace('deck ','deck: ');
+ if(n==='booster sp: highspeed riders')return 'booster sp: high-speed riders';
+ if(n==='yu-gi-oh! calbee chips')return 'yu-gi-oh! chips';
+ if(n==='structure deck: lord of the magician')return 'structure deck: lord of magician';
+ if(n==="structure deck: warrior's strike")return "structure deck: warriors' strike";
+ return n;
+}
 export function packageTitle(region,name,kind){
  const n=title(name);
+ if(region==='OCG')return japaneseTitle(n);
  if(region!=='TCG')return n;
  if(kind==='deck'){
   const structure=n.match(/^(.+) structure deck$/);
@@ -123,7 +174,7 @@ export function amount(pair,rate,unit='EUR'){
 function comparison(a,model,key,weight=1){
  if(!a)return;
  const [lo,hi,unit,source]=a;
- const fx=unit==='USD'?model.usd:model.jpy;
+ const fx=unit==='USD'?model.usd:unit==='EUR'?1:model.jpy;
  if(!positive(lo)||!positive(hi)||!positive(fx)||hi<lo)return;
  return {kind:'estimate',method:'comparison',reference:key,source,eur:Math.sqrt(lo*hi)*weight/fx,band:a.slice(0,3)};
 }
@@ -156,6 +207,11 @@ export function collectible(model,region,code,g,set,name,profile,hasPeer=false){
   const series=region+'|'+mask+'|'+grade(g),a=list[series];
   if(a)return comparison(a,model,series,demandFactor(a,18,.34));
  }
+}
+export function japaneseLimited(model,code,g,alternate,emblem){
+ if(!/^2[56]LP-JP\d{3}$/.test(code)||!alternate&&!emblem)return;
+ const key='OCG|'+code+'|'+(alternate?'alternate':'emblem')+'|'+grade(g);
+ return comparison(model.guides?.items?.[key],model,key);
 }
 export function sealedGuide(model,region,name,kind){
  const k=unitId(region,name,kind);

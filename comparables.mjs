@@ -32,6 +32,10 @@ export function guides(){
   us(prefix+'2',g,'world',lo,hi);
  }
  for(const y of [2020,2021,2022])us(y+'-EN001',es,'kc',5200,17500);
+ // The Pharaoh Tour winners' cards were issued separately from the SJC
+ // cards and from their much more numerous common participation prizes.
+ us('PT1-EN002',ur,'pharaoh',1750,3700);
+ us('PT02-EN001',ur,'pharaoh',1600,5200);
  us('YCSW-EN002',ur,'ycs',1600,4200);
  us('YCSW-EN004',ur,'ycs',3800,9000);
  us('YCSW-EN009',ur,'ycs',1250,2700);
@@ -150,6 +154,30 @@ export function guides(){
  jp('301-056','Ultimate Rare','collector',135000,360000);
  jp('SM-51','Ultimate Rare','collector',142000,275000);
  jp('TRC1-JP000','Ghost Rare','collector',31000,64000);
+
+ // Local Japanese pack retail prices and current secondary-market
+ // comparisons are separate from the English Limited Pack issues.
+ sealed('Limited Pack World Championship 2025','pack','wcs',385,600);
+ sealed('Limited Pack World Championship 2026','pack','wcs',396,396);
+ jp('25LP-JP000',ur,'wcs',1500,3500);
+ jp('25LP-JP000',sc,'wcs',34000,56000);
+ jp('26LP-JP001',sc,'wcs',2200,6300);
+ jp('26LP-JP001',pr,'wcs',28000,39000);
+ jp('25LP-JP016',sc,'wcs',800,1280);
+ jp('25LP-JP017',sc,'wcs',400,900);
+ // Stamp and illustration are qualifiers. Never project these ranges
+ // onto an ordinary print with the same number.
+ for(const [code,lo,hi] of [
+  ['25LP-JP016',3000,5000],['25LP-JP017',2000,4000],['25LP-JP008',1500,2100],
+  ['25LP-JP015',1100,1700],['25LP-JP018',1050,1600],['25LP-JP005',950,1400],
+  ['25LP-JP020',950,1400],['25LP-JP014',800,1300],['25LP-JP006',700,1100],
+  ['25LP-JP009',280,590],['26LP-JP016',1500,3100],['26LP-JP018',1400,3000],
+  ['26LP-JP003',500,1300],['26LP-JP011',500,1250],['26LP-JP004',350,900],
+  ['26LP-JP002',200,650],['26LP-JP010',300,750],['26LP-JP021',50,240],
+  ['26LP-JP005',150,500],['26LP-JP008',50,220]
+ ])jp(code+'|emblem',sc,'wcs',lo,hi);
+ for(const [id,lo,hi] of [['002',1750,2400],['010',1750,2900],['021',1500,2700],['005',900,1900],['008',800,1750]])
+  jp('26LP-JP'+id+'|alternate',sc,'wcs',lo,hi);
 
  jp('2017-JPP01','Ghost Rare','attend',210000,520000);
  jp('2017-JPP02',sc,'attend',18000,75000);

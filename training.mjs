@@ -241,6 +241,7 @@ export function economy(cards,products,data,csv,fx,year=new Date().getUTCFullYea
  const catalog=catalogRows(cards,products,year);
  const model=train(data,catalog,csv,fx,year);
  model.signals=data.signals||{};
+ Object.assign(model.guides.items,data.serials);
  if(model.training>1000)model.validation=validation(data,catalog,csv,fx,year);
  const valuation=valueCatalog(data,catalog,model,products);
  return {prices:data.prices,units:data.units,valuation};

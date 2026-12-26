@@ -1,6 +1,6 @@
 // GPL-3.0-only. The public singles file has no rarity field. A set of
 // prices is evidence about the group, never proof about a specific finish.
-import {printId,grade,label,title,clamp,positive,predict,vintage} from './valuation.mjs';
+import {printId,grade,label,printingName,japaneseTitle,clamp,positive,predict,vintage} from './valuation.mjs';
 
 const order=['common','short print','rare','super rare','ultra rare','secret rare',
  'ultimate rare','ghost rare','prismatic secret rare','quarter century secret rare','20th secret rare'];
@@ -8,16 +8,16 @@ const add=(m,k,x)=>{if(!m.has(k))m.set(k,[]);m.get(k).push(x)};
 
 export function finishGroups(products,singles,exp,offers){
  const groups=[],lookup=new Map(),sets=new Map();
- for(const x of singles)add(lookup,x.idExpansion+'|'+label(x.name),x);
+ for(const x of singles)add(lookup,x.idExpansion+'|'+printingName(x.name),x);
  for(const p of products)if(p.region==='jp'&&p.market==='OCG'){
-  const id=exp.get('OCG|'+title(p.name));
+  const id=exp.get('OCG|'+japaneseTitle(p.name));
   if(id)add(sets,id,p);
  }
  for(const [expansion,arr] of sets){
   const names=new Map();
   for(const p of arr)for(const [name,g,,code,info] of p.rows){
    const id=info?.id||label(name),artId=info?.artId;
-   add(names,label(name),{p,id,artId,code,g:grade(g),key:printId('OCG',id,code,g)});
+   add(names,printingName(name),{p,id,artId,code,g:grade(g),key:printId('OCG',id,code,g)});
   }
   for(const [n,all] of names){
    const list=lookup.get(expansion+'|'+n);
