@@ -1,94 +1,134 @@
-// GPL-3.0-only. Only join *identified* English TCG printings. Never fall
-// back to the card-wide YGOPRODeck minimum, an asking price or a different art.
-export const norm=s=>String(s||'').trim().normalize('NFKC').toLowerCase().replace(/[\u2018\u2019]/g,"'").replace(/\s+/g,' ');
-const label=s=>norm(s).replace(/""/g,'"').replace(/\s*:\s*/g,': ').replace(/[–—]/g,'-');
-const grade=s=>label(s).replace(/^starfoil$/,'starfoil rare').replace(/^cr$/,"collector's rare");
-const valid=x=>Number.isFinite(+x)&&+x>0;
+// GPL-3.0-only. Observations require an identified printing, not a card-wide low.
+import {norm,label,grade,title,version,printId,unitId,positive} from './valuation.mjs';
+export {norm};
+const valid=x=>positive(+x);
 const unique=(m,k,v)=>m.set(k,m.has(k)?null:v);
-function append(map,k,value){
- if(!map.has(k))map.set(k,[]);
- map.get(k).push(value);
-}
-function sealedKey(raw,kind){
- const name=label(raw).replace(/\s*-?\s*booster (?:pack|box)$/,'').replace(/ booster$| box set$/,'');
- return name+'|'+kind;
-}
+const append=(m,k,v)=>{if(!m.has(k))m.set(k,[]);m.get(k).push(v)};
+const lot=/\b(case|blisters?|lot of|pack of|bundle of|sleeved|random|\d+ (?:packs|boosters|boxes|displays))\b/i;
+const east=/\s*\((?:ocg|japanese)\)/gi;
+const imported=/\b(?:korean|chinese|asian english|asian-english|japanese|ocg)\b/i;
 function sealedOffer(row){
  if(row.code||row.rarity)return;
- const title=row.label.replace(/\s*\[(1st Edition|Unlimited Edition)\]$/i,'');
- if(/display|case|blister|lot of|pack of|bundle of|sleeved|random|[0-9] packs/i.test(title))return;
- const kind=/booster pack$/i.test(title)?'pack':/booster box$/i.test(title)?'box':
- /(?:starter|structure) deck/i.test(title)?'deck':/special edition|tin$|legendary decks|collector.s box/i.test(title)?'bundle':null;
- if(kind)return sealedKey(title,kind)+(title===row.label?'':'|edition:'+edition(row.label.slice(title.length).trim().slice(1,-1)));
+ const name=row.label.replace(/\s*\[(1st Edition|Unlimited Edition)\]$/i,'');
+ if(lot.test(name)||imported.test(name)||/display/i.test(name))return;
+ const kind=/booster pack$/i.test(name)?'pack':/booster box$/i.test(name)?'box':
+ /(?:starter|structure) deck/i.test(name)?'deck':/special edition|tin$|legendary decks|collector.s box/i.test(name)?'bundle':null;
+ if(kind)return unitId('TCG',name,kind)+(name===row.label?'':'|edition:'+version(row.label.slice(name.length).trim().slice(1,-1)));
 }
-const edition=s=>norm(s).replace(/ edition$/,'');
-const estimate=rows=>rows.find(([k])=>edition(k)==='unlimited')||rows.find(([k])=>k==='Normal')||rows[0];
-function compatible(name,row){
- const full=label(row.label),base=label(name);
- return full===base||full===base+' ('+label(row.rarity)+')';
+const preferred=rows=>rows.find(([k])=>version(k)==='unlimited')||rows.find(([k])=>k==='Normal')||rows[0];
+function plain(x){
+ const name=label(x.label),g=grade(x.rarity);
+ const suffix=' ('+label(x.rarity)+')';
+ const code={utr:'ultimate rare',ur:'ultra rare',cr:"collector's rare",sr:'super rare',
+  shatterfoil:'shatterfoil rare',starfoil:'starfoil rare',secret:'secret rare',gmr:'grand master rare'};
+ const short=name.match(/ \(([a-z]+)\)$/);
+ if(short&&code[short[1]]===g)return name.slice(0,-short[0].length);
+ return name.endsWith(suffix)?name.slice(0,-suffix.length):name;
 }
-export function matches(cards,singles,sealed,guide,csv){
+export function matches(cards,singles,sealed,guide,csv,products=[]){
  const offers=new Map(guide.map(x=>[x.idProduct,[x.avg,x.avg30,x.avg7].find(valid)]));
  const exp=new Map(),cm=new Map(),cmProducts=new Map(),us=new Map(),usProducts=new Map();
- const prices={},units={};
+ const prices={},units={},refs={},hints={};
  for(const x of sealed){
   const kind=({6:'pack',42:'box',28:'deck',36:'deck',31:'bundle',34:'bundle',37:'bundle'})[x.idCategory];
-  if(!kind)continue;
-  const key=sealedKey(x.name,kind);
-  unique(cmProducts,key,offers.get(x.idProduct));
-  const title=key.split('|')[0];
-  if(!exp.has(title)||exp.get(title)===x.idExpansion)exp.set(title,x.idExpansion);
-  else exp.set(title,null);
+  if(!kind||lot.test(x.name))continue;
+  const name=x.name.replace(east,'');
+  if(imported.test(name))continue;
+  const region=name!==x.name?'OCG':'TCG';
+  unique(cmProducts,unitId(region,name,kind),[offers.get(x.idProduct),x.idProduct]);
+  const key=region+'|'+title(name);
+  if(!exp.has(key)||exp.get(key)===x.idExpansion)exp.set(key,x.idExpansion);
+  else exp.set(key,null);
  }
- for(const x of singles)unique(cm,x.idExpansion+'|'+label(x.name),offers.get(x.idProduct));
+ // The public singles file does not identify a finish. Require uniqueness
+ // on BOTH sides of the expansion/name join, including unpriced duplicates.
+ for(const x of singles)unique(cm,x.idExpansion+'|'+label(x.name),[offers.get(x.idProduct),x.idProduct]);
  for(const x of csv){
   if(x.code&&x.rarity)append(us,norm(x.code)+'|'+grade(x.rarity),x);
   else{
    const key=sealedOffer(x);
-   if(key)unique(usProducts,key,estimate(x.prices)?.[1]);
+   if(key)unique(usProducts,key,[preferred(x.prices)?.[1],x.id]);
   }
  }
- for(const [k,n] of cmProducts)if(valid(n))units[k]=+n;
- for(const [k,n] of usProducts)if(valid(n)){
-  units['usd|'+k]=+n;
-  const [base,version]=k.split('|edition:');
-  if(version&&!usProducts.has(base)&&(version==='unlimited'||!usProducts.has(base+'|edition:unlimited')))units['usd|'+base]=+n;
+ for(const [k,v] of cmProducts)if(valid(v?.[0])){
+  units[k]=+v[0];refs['u|'+k]='CM:'+v[1];
  }
- const out=new Map();
- let direct=0,ambiguous=0,exceptional=0;
- for(const c of cards){
-  const sets=c.card_sets||[],perSet=new Map();
-  for(const s of sets)unique(perSet,label(s.set_name),true);
-  for(const s of sets){
-   if(!s.set_code||!s.set_rarity||!/rare|print|common|starfoil|^cr$/i.test(s.set_rarity))continue;
-   const name=label(s.set_name),key=[c.id,s.set_code,norm(s.set_rarity)].join('|');
-   const possible=us.get(norm(s.set_code)+'|'+grade(s.set_rarity))||[];
-   const candidates=possible.filter(x=>compatible(c.name,x));
-   // A marketplace can list a version and an unqualified row on the same
-   // collector number. A missing version cannot identify the unqualified row.
-   if(possible.length>1||possible.length&&!candidates.length){
-    ambiguous++;
-    for(const x of possible){
-     const full=label(x.label);
-     if(!full.startsWith(label(c.name)+' (')&&!compatible(c.name,x))continue;
-     const v=estimate(x.prices)?.[1];
-     if(valid(v))unique(out,key+'|'+label(x.group)+'|'+full,[v,null]);
-    }
-    continue;
-   }
-   const eur=perSet.get(name)&&cm.get(exp.get(name)+'|'+label(c.name));
-   const matched=candidates[0];
-   let usd=valid(s.set_price)?+s.set_price:null;
-   if(matched){
-    for(const [k,v] of matched.prices)if(valid(v))unique(out,key+'|edition:'+edition(k),[v,null]);
-    const v=estimate(matched.prices)?.[1];
-    if(valid(v)){usd=v;direct++}
-   }
-   if(usd>=1000||eur>=1000)exceptional++;
-   if(usd||valid(eur))unique(out,key,[usd,valid(eur)?+eur:null]);
+ for(const [k,v] of usProducts)if(valid(v?.[0])){
+  units['usd|'+k]=+v[0];refs['u|usd|'+k]='CSV:'+v[1];
+  const [base,edition]=k.split('|edition:');
+  if(edition&&!usProducts.has(base)&&(edition==='unlimited'||!usProducts.has(base+'|edition:unlimited'))){
+   units['usd|'+base]=+v[0];refs['u|usd|'+base]='CSV:'+v[1];
   }
  }
- for(const [k,a] of out)if(a)prices[k]=a;
- console.log('Market audit',{direct,ambiguous,exceptional});
- return {prices,units};
+ const out=new Map(),seen=new Set(),counts=new Map(),names=new Map(),candidateKeys=new Map();
+ const add=(k,p,s)=>{if(p.some(valid))unique(out,k,[p,s])};
+ for(const p of products){
+  if(!['TCG','OCG'].includes(p.market))continue;
+  for(const [name,g,,code,info] of p.rows){
+   const set=p.market+'|'+title(p.name)+'|'+label(name);
+   counts.set(set,(counts.get(set)||0)+1);
+   if(!info?.id||!code||!g)continue;
+   const k=printId(p.market,info.id,code,g);
+   if(!candidateKeys.has(k))candidateKeys.set(k,new Set());
+   candidateKeys.get(k).add(set);
+  }
+ }
+ for(const c of cards)for(const s of c.card_sets||[]){
+  const set='TCG|'+title(s.set_name)+'|'+label(c.name);
+  names.set(set,(names.get(set)||0)+1);
+ }
+ let direct=0,ambiguous=0,exceptional=0,ocg=0;
+ function lookup(region,id,raw,product,code,g,prior,extra=false,locale){
+  if(!id||!raw||!product||!code||!g)return;
+  const name=label(raw),base=region+'|'+title(product),set=base+'|'+name;
+  const key=printId(region,id,code,g);
+  if(extra&&seen.has(key))return;
+  seen.add(key);
+  const variants=(candidateKeys.get(key)?.size||0)>1;
+  const possible=region==='TCG'?us.get(norm(code)+'|'+grade(g))||[]:[];
+  // Every disambiguator must survive the join. Keep any unlabeled
+  // comparable for the estimator only, including alternate artwork.
+  if(variants||possible.length>1||possible.length&&plain(possible[0])!==name){
+   ambiguous++;
+   const values=[];
+   for(const x of possible){
+    const full=plain(x);
+    if(full!==name&&!full.startsWith(name+' ('))continue;
+    const v=preferred(x.prices)?.[1];
+    if(!valid(v))continue;
+    const qualified=key+'|'+label(x.group)+'|'+full;
+    add(qualified,[+v,null],'CSV:'+x.id);
+    for(const [e,n] of x.prices)if(valid(n))add(qualified+'|edition:'+version(e),[+n,null],'CSV:'+x.id);
+    values.push(+v);
+   }
+   if(values.length){
+    values.sort((a,b)=>a-b);
+    hints[key]=Math.sqrt(values[Math.floor((values.length-1)/2)]*values[Math.floor(values.length/2)]);
+   }
+   return;
+  }
+  const expansion=exp.get(base);
+  const eu=expansion&&((names.get(set)||0)<=1&&(counts.get(set)||0)<=1)&&
+    (region!=='OCG'||(!locale||locale==='jp')&&(!/-[A-Z]{2}\d/i.test(code)||/-JP/i.test(code)))&&cm.get(expansion+'|'+name);
+  const eur=valid(eu?.[0])?+eu[0]:null,matched=possible[0];
+  let usd=valid(prior)?+prior:null,sources=usd?'YGO':'';
+  if(matched){
+   for(const [k,v] of matched.prices)if(valid(v))add(key+'|edition:'+version(k),[+v,null],'CSV:'+matched.id);
+   const v=preferred(matched.prices)?.[1];
+   if(valid(v)){usd=+v;sources='CSV:'+matched.id;direct++}
+  }
+  if(eur)sources+=(sources?'+':'')+'CM:'+eu[1];
+  if(usd>=1000||eur>=1000)exceptional++;
+  if(region==='OCG'&&eur)ocg++;
+  add(key,[usd,eur],sources);
+ }
+ for(const c of cards)for(const s of c.card_sets||[]){
+  if(/rare|print|common|starfoil|^cr$/i.test(s.set_rarity))lookup('TCG',c.id,c.name,s.set_name,s.set_code,s.set_rarity,s.set_price);
+ }
+ for(const p of products)if(p.market!=='MD'){
+  for(const [name,g,,code,info] of p.rows)lookup(p.market,info?.id,name,p.name,code,g,null,true,p.region);
+ }
+ for(const [k,a] of out)if(a){prices[k]=a[0];refs['q|'+k]=a[1]}
+ console.log('Market audit',{direct,ambiguous,exceptional,ocg});
+ return {prices,units,refs,hints};
 }

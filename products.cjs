@@ -54,7 +54,7 @@ function grade(k){
  if(!r)return null;
  return ['Common','Short Print','Rare'].includes(r)?r:r+' Rare';
 }
-function providerRows(raw,base){
+function providerRows(raw,withRegion=false){
  const {sets,distributions,sealed}=compile(raw,true);
  const dist=new Map(distributions.map(d=>[d.id,{...d,slots:d.slots.map(s=>({...s,rarity:s.rarity?.map(t=>({...t,rarities:t.rarities?.map(grade)}))}))}]));
  const inputs=[],markets=new Map();
@@ -63,7 +63,7 @@ function providerRows(raw,base){
   if(!markets.has(x.providerId))markets.set(x.providerId,new Set());
   markets.get(x.providerId).add(m);
   const rows=x.prints.map(([id,g,k,,,name,artId,q])=>[name,g,q||1,k,{id,artId}]);
-  inputs.push({ref:ref(m,x.providerId),market:m,name:x.name,names:x.names,date:x.date,cover:x.cover,
+  inputs.push({ref:ref(m,x.providerId),market:m,...(withRegion?{region:x.region}:{}),name:x.name,names:x.names,date:x.date,cover:x.cover,
    distribution:x.distribution==='preconstructed'?x.distribution:dist.get(x.distribution),rows,source:archive,provider:'YGOJSON'});
  }
  for(const s of sealed){

@@ -9,16 +9,25 @@ export const fx='https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml';
 export const archive='https://github.com/iconmaster5326/YGOJSON/releases/download/v1/aggregate.zip';
 export const norm=s=>String(s||'').trim().normalize('NFKC').toLowerCase().replace(/[\u2018\u2019]/g,"'").replace(/\s+/g,' ');
 import {matches} from './pricing.mjs';
-export function market(cards,singles,sealed,guide,csv){
+import {calibrate} from './calibration.mjs';
+import {economy} from './training.mjs';
+export function market(cards,singles,sealed,guide,csv,aggregate,rates){
  assert(guide.length>40000&&sealed.length>900&&singles.length>40000&&csv.length>30000);
- const result=matches(cards,singles,sealed,guide,csv);
+ const products=providerRows(aggregate,true);
+ assert(products.length>2300);
+ const result=matches(cards,singles,sealed,guide,csv,products);
  assert(Object.keys(result.prices).filter(k=>k.split('|').length===3).length>26000&&Object.keys(result.units).length>1500);
- return result;
+ assert(Object.keys(result.prices).filter(k=>k.startsWith('ocg|')).length>3000);
+ const current=calibrate(result,cards,products,singles,guide,rates);
+ const all=economy(cards,products,current,csv,rates);
+ assert(all.valuation['@model'].training>35000);
+ return all;
 }
 export function currency(text){
  const usd=Number(text.match(/currency=['"]USD['"] rate=['"]([\d.]+)['"]/)?.[1]);
- assert(usd>0.3&&usd<4);
- return {USD:usd};
+ const jpy=Number(text.match(/currency=['"]JPY['"] rate=['"]([\d.]+)['"]/)?.[1]);
+ assert(usd>0.3&&usd<4&&jpy>40&&jpy<500);
+ return {USD:usd,JPY:jpy};
 }
 export function catalog(a,buffer){
  const cards={},ban={},images={},products={},locales=localizations(buffer,true);

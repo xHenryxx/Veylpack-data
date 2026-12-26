@@ -1,0 +1,167 @@
+// GPL-3.0-only. Shared by the signed data publisher and the offline client.
+// All model amounts are in EUR. Only the presentation layer rounds to cents.
+export const positive=n=>Number.isFinite(n)&&n>0;
+export const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
+export const norm=s=>String(s??'').trim().normalize('NFKC').toLowerCase().replace(/[\u2018\u2019]/g,"'").replace(/\s+/g,' ');
+export const label=s=>norm(s).replace(/""/g,'"').replace(/\s*:\s*/g,': ').replace(/[–—]/g,'-');
+export const grade=s=>label(s).replace(/^starfoil$/,'starfoil rare').replace(/^cr$/,"collector's rare")
+ .replace(/^(ultra|secret|rare) (red|blue|purple|green) rare$/,'$1 $2');
+export const title=s=>label(s).replace(/\s*-?\s*booster (?:pack|box)$/,'').replace(/ booster$| box set$/,'');
+export const version=s=>norm(s).replace(/ edition$/,'').replace(/^first$/,'1st');
+export const printId=(region,id,code,g)=>(region==='OCG'?'ocg|':'')+[id,String(code||'').trim().toUpperCase(),grade(g)].join('|');
+export const unitId=(region,name,kind)=>(region==='OCG'?'ocg|':'')+title(name)+'|'+kind;
+export function amount(pair,rate,unit='EUR'){
+ if(!Array.isArray(pair))return null;
+ const [usd,eur]=pair;
+ const a=unit==='USD'?usd:eur,b=unit==='USD'?eur:usd;
+ const other=positive(rate)&&positive(b)?(unit==='USD'?b*rate:b/rate):null;
+ if(positive(a))return positive(other)?(a+other)/2:a;
+ return positive(other)?other:null;
+}
+export function family(g){
+ if(/10000|starlight|20th|pharaoh|grand master/.test(g))return 'chase';
+ if(/25th|quarter century|ghost|ultimate|collector/.test(g))return 'premium';
+ if(/secret/.test(g))return 'secret';
+ if(/ultra|platinum|gold/.test(g))return 'ultra';
+ if(/super rare|super parallel/.test(g))return 'super';
+ if(/short print|parallel|shatterfoil|starfoil|mosaic|millennium/.test(g))return 'variant';
+ if(/rare/.test(g))return 'rare';
+ return 'common';
+}
+export function vintage(year,now){
+ const y=parseInt(year);
+ if(!(y>=1996&&y<=now+1))return '?';
+ const a=now-y;
+ return a<2?'0':a<5?'2':a<10?'5':a<16?'10':a<21?'16':'21';
+}
+export function productType(name){
+ if(/(?:prize card|world championship.*prize|shonen jump championship|ycs prize|championship series.*prize)/i.test(name))return 'prize';
+ if(/deck|starter|structure/i.test(name))return 'deck';
+ if(/tin\b|box set|legendary collection|special edition|collector.s box/i.test(name))return 'bundle';
+ if(/promo|jump|magazine|book|preview|tournament|sneak peek|lost art|league pack|pack vol\./i.test(name))return 'promo';
+ return 'pack';
+}
+// A log-linear price index. Sparse interactions shrink to their parent cohorts.
+// The same features and the same weights run on both sides of the data stream.
+export const penalties=[0,24,8,7,10,18,18,15,12,10,12,18,12,24,2,1.5,2,5,
+ 8,8,12,12,12,18,9,15,14,18,25,12,3,7,14,8,18,18];
+export function features(region,id,g,set,year,profile,now,volume,code){
+ const f=family(g),a=vintage(year,now),t=productType(set);
+ const [d,s]=profile||['?','?'];
+ const issued=parseInt(year)||0,first=profile?.[region==='OCG'?4:3];
+ const delta=issued&&first?Math.max(issued-first,0):null;
+ const gap=delta==null?'?':supply(delta+1),book=supply(volume?.[region+'|'+set]);
+ const type=profile?.[5]||'?',week=profile?.[6]??'?',prefix=String(code||'').split('-')[0];
+ if(t==='prize')id='prize/'+id;
+ return ['base','region:'+region,'family:'+f,'grade:'+g,'age:'+a,'class:'+t,'demand:'+d,'supply:'+s,
+  'regionGrade:'+region+':'+g,'ageFamily:'+a+':'+f,'demandFamily:'+d+':'+f,'supplyFamily:'+s+':'+f,
+  'ageClass:'+a+':'+t,'regionAge:'+region+':'+a,'set:'+region+':'+set,'setFamily:'+region+':'+set+':'+f,
+  'card:'+id,'cardFamily:'+id+':'+f,
+  'volume:'+book,'volumeGrade:'+book+':'+f,'year:'+issued,'yearGrade:'+issued+':'+f,
+  'regionDemand:'+region+':'+d,'regionFocus:'+region+':'+f+':'+a,
+  'new:'+gap,'recentCard:'+vintage(first,now),'demandAge:'+a+':'+d,'type:'+type,
+  'typeGrade:'+type+':'+f,'prefix:'+region+':'+prefix,'cardMarket:'+id+':'+region,
+  'setGrade:'+region+':'+set+':'+g,'supplyDemand:'+s+':'+d,'scarce:'+book+':'+gap,
+  'interest:'+week,'productFamily:'+t+':'+f];
+}
+export function trophy(code){
+ const prefix=String(code||'').split('-')[0];
+ return /^(SJC|SJCS)$/.test(prefix)?'SJC':prefix==='YCSW'?'YCSW':null;
+}
+export function predict(model,region,id,g,set,year,profile,code){
+ const collection=region==='TCG'&&trophy(code);
+ const matched=collection&&(model.prizes?.[collection+'|'+g]||model.prizes?.[collection]);
+ if(matched)return matched[0];
+ const v=features(region,id,g,set,year,profile,model.year,model.volume,code);
+ let log=0;
+ for(const k of v)log+=model.beta[k]||0;
+ return Math.exp(log);
+}
+export function demand(week,views){
+ // Weekly page views are interest, not sales. Smooth with lifetime interest.
+ const w=Number(week),v=Number(views);
+ if(!Number.isFinite(w)&&!positive(v))return '?';
+ return clamp(Math.floor(Math.log2(1+Math.max(0,w||0)+Math.sqrt(Math.max(0,v||0)))),0,15);
+}
+export const supply=count=>positive(count)?Math.min(7,Math.floor(Math.log2(count))):'?';
+export function printWeight(model,g,mean,pool,edition,age,alt,logo){
+ // Pull mass is a proxy for scarcity, not a purported print-run count.
+ let factor=1;
+ const f=family(g),typical=model.odds?.[f];
+ if(positive(mean)&&positive(pool)&&positive(typical)){
+  const ratio=typical/(mean/pool);
+  factor*=clamp(ratio**.2,.62,1.9);
+ }
+ if(edition==='1st')factor*=model.first?.[age]||model.first?.all||1;
+ if(alt||logo)factor*=model.alternate||1;
+ return factor;
+}
+// Only dated, public shop offers go here. Ticket rewards have no cash market.
+export const digitalOffers=[
+ [/^1st anniversary bundle$|^2nd anniversary bundle: ur card bundle$/,3000],
+ [/^2nd anniversary bundle: mate bundle$/,1000],
+ [/^3rd anniv.*30 packs/,3600],[/^3rd anniv.*deluxe mate/,1200],
+ [/^4th anniversary celebration: .*mate bundle$/,1400],
+ [/^4th anniversary celebration: .*dark magician/,1800],
+ [/^4th anniversary celebration: .*(k9|duel field)/,3000],
+ [/^yu-gi-oh! card game 25th anniversary set$/,2500],
+ [/^road to worlds! 2026 branded deluxe mate/,3000],[/^road to worlds! 2026 branded collection/,1600],
+ [/^evil.?(?:twin) accessory bundle/,2500],[/^dracotail accessory bundle/,1500],
+ [/^100 million downloads celebration bundle/,3000],[/^darklord collection bundle/,1800],
+ [/^shaddoll collection bundle/,1600],[/^"melffy" duel field bundle/,3000],
+ [/^"light and darkness ritual" accessory bundle/,1600],
+ [/^(ash blossom & joyous spring|lightning storm|solemn judgment|infinite impermanence|forbidden droplet|nibiru, the primal being|triple tactics talent|effect veiler|ghost belle & haunted mansion|ghost ogre & snow rabbit) set$/,750],
+ [/^mulcharmy fuwalos gem pack bundle|^gem pack 60 \+/,60],
+ [/^konami games store gem offer - ghost mourner/,63],[/^gem pack 285 \+/,285]
+];
+export const shopPrice=name=>digitalOffers.find(([pattern])=>pattern.test(label(name)))?.[1];
+// These four bundles have published EUR prices of their own.
+export function paidOffer(name){
+ const n=label(name);
+ if(/^gem pack 285 \+/.test(n))return 4.89;
+ if(/^(mulcharmy fuwalos gem pack bundle|gem pack 60 \+|konami games store gem offer - ghost mourner)/.test(n))return 1.19;
+}
+export const gemEUR=79.99/4950;
+export const masterMeans={'MD N':3.85,'MD R':3.35,'MD SR':.60,'MD UR':.20};
+export function cardGems(rarity,finish,means=masterMeans){
+ // Allocate 1/4 of a Master Pack to each rarity. Normalize finish scarcity
+ // such that summing over the actual odds still costs exactly 100 gems.
+ const g=String(rarity||'').toUpperCase().replace(/^MD /,'').replace(/^(NORMAL|COMMON)$/,'N')
+  .replace(/^SUPER RARE$/,'SR').replace(/^ULTRA RARE$/,'UR').replace(/^RARE$/,'R');
+ const n=means['MD '+g];
+ if(!positive(n))return 100/8;
+ const premium=g==='SR'||g==='UR',glossy=premium?.09:.10,royal=premium?.01:0;
+ const ratio=/royal/i.test(finish)&&royal?Math.sqrt(.9/royal):/glossy/i.test(finish)?Math.sqrt(.9/glossy):1;
+ const weight=.90+Math.sqrt(.90*glossy)+Math.sqrt(.90*royal);
+ return 25/n*ratio/weight;
+}
+export function acquisition(gems,method,unitPrice=gemEUR){
+ return {kind:'acquisition',method,source:'MD',gems,eur:gems*unitPrice};
+}
+
+// Unit priors use the unit's own packaging, never a case or arbitrarily
+// multiplied pack. Geometric pooling limits the impact of a single chase card.
+export function referenceUnit(model,region,kind,year,count,contents,packPrice,boxSize){
+ const a=vintage(year,model.year),type=region+'|'+kind;
+ const own=model.units?.[type+'|'+a],all=model.units?.[type],jp=region==='OCG';
+ const anchor=jp?((parseInt(year)>=2026?198:parseInt(year)<=2022?165:176)/model.jpy):4.49/model.usd;
+ const shelf=kind==='deck'?(jp?1320/model.jpy:11.99/model.usd):anchor;
+ if(kind==='box'&&positive(packPrice)&&positive(boxSize)){
+  const scale=model.display?.[region]||1;
+  return {eur:packPrice*boxSize*scale,method:'sealed-display',peers:model.displayCount?.[region]||0};
+ }
+ if(kind==='promo'||kind==='prize'){
+  if(positive(contents))return {eur:contents,method:'contents',peers:0};
+ }
+ let retail=shelf;
+ if(kind==='pack'&&positive(count))retail*=clamp((count/(jp?5:9))**.45,.5,2);
+ if(kind==='bundle')retail=positive(contents)?contents:anchor*Math.max(1,(count||24)/(jp?5:9));
+ if(kind==='box')retail=anchor*(boxSize||(jp?30:24));
+ const base=all?Math.sqrt(all[0]*retail):retail;
+ const w=own?own[1]/(own[1]+4):0;
+ const prior=w?Math.exp(w*Math.log(own[0])+(1-w)*Math.log(base)):base;
+ const weight=!positive(contents)?0:kind==='bundle'?.78:kind==='deck'?.46:kind==='pack'?.28:.65;
+ const ratio=kind==='bundle'?[.15,8]:kind==='deck'?[.25,4]:[.2,5];
+ return {eur:weight?prior*clamp(contents/prior,...ratio)**weight:prior,
+  method:weight?'composition+cohort':own||all?'sealed-cohort':'retail-analogue',peers:(own||all)?.[1]||0};
+}

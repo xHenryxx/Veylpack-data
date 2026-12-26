@@ -41,35 +41,40 @@ async function publish(k,data,confirmed=false){
  }
  const n=Object.keys(data).length;
  assert(n>=Object.keys(values).length*.92,'Unexpected decrease '+k);
+ // Limit replay cost for the learned index. Compaction is a new signed
+ // snapshot, never an in-place replacement of a published asset.
+ const compact=k==='valuation'&&steps.length>=14;
  const up={},drop=[],missing={};
- for(const [id,value] of Object.entries(data))if(JSON.stringify(values[id])!==JSON.stringify(value))up[id]=value;
- for(const id in values)if(!Object.hasOwn(data,id)){
+ for(const [id,value] of Object.entries(data))if(compact||JSON.stringify(values[id])!==JSON.stringify(value))up[id]=value;
+ for(const id in values)if(!compact&&!Object.hasOwn(data,id)){
   if(gone[id]||confirmed)drop.push(id);else missing[id]=1;
  }
  if(!Object.keys(up).length&&!drop.length&&!Object.keys(missing).length&&!Object.keys(gone).length)return;
  const b=gzipSync(JSON.stringify({k,up,drop,missing}),{level:9});
- assert(JSON.parse(gunzipSync(b)).k===k);
+ assert(b.length<64e6&&JSON.parse(gunzipSync(b,{maxOutputLength:128e6})).k===k);
  const hash=sha(b);await write(hash+'.gz',b);
- state.streams[k]=[...steps,{tag,sha:hash,size:b.length}];
+ state.streams[k]=[...(compact?[]:steps),{tag,sha:hash,size:b.length}];
  console.log(k,n,'changed',Object.keys(up).length,'removed',drop.length);
 }
 const errors=[];const previousDue=JSON.stringify(state.due);
 async function attempt(key,hours,fn){
  const interval=hours*3600000;
- if(state.due[key]&&now<state.due[key]-600000&&!process.env.FORCE)return;
+ if(state.due[key]&&now<state.due[key]-600000&&process.env.FORCE!=='true')return;
  const save=structuredClone(state);
  try{
-  const result=await fn();for(const [k,v] of Object.entries(result))await publish(k,v,key==='prices'&&k==='prices'&&!save.pricingV2);
-  if(key==='prices')state.pricingV2=true;
+  const result=await fn();for(const [k,v] of Object.entries(result))await publish(k,v,key==='prices');
+  if(key==='prices')state.pricingV3=true;
   state.due[key]=state.due[key]?Math.max(now+interval-1800000,Math.min(now+interval,state.due[key]+interval)):now+interval;
  }catch(e){state=save;console.error(key,e.message);errors.push(key)}
 }
-let db;
+let db,raw,rates;
+const aggregate=async()=>raw??=await read(archive);
+const exchange=async()=>rates??=currency(String(await read(fx)));
 const cards=async()=>{const c=db??=(await json(ygo)).data;assert(c.length>13000);return c};
-await attempt('currency',12,async()=>({fx:currency(String(await read(fx)))}));
+await attempt('currency',12,async()=>({fx:await exchange()}));
 await attempt('prices',12,async()=>market(await cards(),(await json(cm+'productList/products_singles_3.json')).products,
- (await json(cm+'productList/products_nonsingles_3.json')).products,(await json(cm+'priceGuide/price_guide_3.json')).priceGuides,await collect()));
-await attempt('catalog',168,async()=>catalog(await cards(),await read(archive)));
+ (await json(cm+'productList/products_nonsingles_3.json')).products,(await json(cm+'priceGuide/price_guide_3.json')).priceGuides,await collect(),await aggregate(),await exchange()));
+await attempt('catalog',168,async()=>catalog(await cards(),await aggregate()));
 if(errors.length)await fs.writeFile('failed',errors.join(', '));
 if(!Object.keys(state.streams).length||(!latest&&errors.length))throw Error('Incomplete initial data');
 if(latest&&JSON.stringify(state.due)===previousDue)process.exit(0);
