@@ -3,6 +3,9 @@
 // confidence intervals or executable quotes. See EVIDENCE.md for each group.
 import {label,grade,unitId} from './valuation.mjs';
 import {collectors} from './collector-tiers.mjs';
+import {regionalBands} from './regional-bands.mjs';
+import {reviewedIssues} from './reviewed-issues.mjs';
+import {terminalGuides} from './terminal-guides.mjs';
 export function guides(fx={}){
  const items={},unit={},asOf='2026-12-26';
  const add=(db,key,source,currency,lo,hi)=>{
@@ -15,6 +18,95 @@ export function guides(fx={}){
  const loose=(set,name,g,ref,a,b)=>add(items,'OCG|'+label(set)+'|'+label(name)+'|'+grade(g),ref,'JPY',a,b);
  const sealed=(set,type,ref,a,b)=>add(unit,unitId('OCG',set,type),ref,'JPY',a,b);
  const ur='Ultra Rare',sr='Super Rare',sc='Secret Rare',es='Extra Secret Rare',pr='Prismatic Secret Rare',qc='Quarter Century Secret Rare';
+
+ // One confirmation of a historical sale cannot establish a live
+ // market. The presentation card and its peer retain an estimate flag.
+ us('TYL-EN001',ur,'tyler',311211,311211);
+ numbered('OCG','DKPN-JP001',ur,'gift','USD',50000,311211);
+ us('25YC-ENP04','Rare','day-two',28,30);
+ numbered('TCG','EEN-EN034','Ultimate Rare','tempest','EUR',109,158);
+ const npr='Normal Parallel Rare';
+ // Outer quartile scenarios from the same third series. The checklist
+ // deliberately leaves the identities of 008 and 010 unresolved.
+ for(const i of [1,3,8,10])numbered('TCG','MF03-EN'+String(i).padStart(3,'0'),npr,'mattel','EUR',142,501);
+ numbered('TCG','MF03-EN009',npr,'mattel','EUR',300,750);
+ us('MF03-EN004',npr,'mattel',310,430);
+
+ // 2018 first-print hidden inserts use an issue key even when Konami
+ // reused the 1999–2017 number. This limits the premium to this product.
+ const first='Starter Deck 2018 (first print)';
+ sealed(first,'deck','first-print',2444,3999);
+ for(const [name,g,lo,hi] of [
+  ['Kanan the Swordmistress',ur,2000000,3900000],
+  ['Perfectly Ultimate Great Moth',sc,220000,500000],
+  ['Insect Armor with Laser Cannon',ur,32000,80000],
+  ['Seiyaryu',sc,200000,620000],
+  ['Crush Card Virus',ur,108000,200000],
+  ["Harpie's Feather Duster",ur,60000,150000],
+  ['Sengenjin',ur,550000,1200000],
+  ['Blue-Eyes White Dragon',sc,2800000,6600000],
+  ['Dark Magician',ur,400000,800000]
+ ])loose(first,name,g,'hidden',lo,hi);
+ for(const [code,g,lo,hi] of [
+  ['SCB1-JPP01',ur,12300,37000],
+  ['G3-01',sc,62000,120000],['VJ-01',ur,50000,69800],['G3-11',sc,4000000,6600000],
+  ['S2-01',ur,35000,53333],['S2-02',ur,23000,55000],['S2-03',ur,28000,70000],
+  ['S2-04',ur,22000,65000],['S2-05',ur,24000,35000],
+  ['VJC-JP011',ur,25000,45000],['WC07-JP003',ur,20000,58000],
+  ['VJMP-JP023',ur,25000,70000],['WJMP-JP008',ur,20000,50000],['GX04-JPB01',ur,15000,48000],
+  ['2015-JPP01','Millennium Rare',12000,40000],['2015-JPP02','Millennium Rare',9000,30000],
+  ['2017-JPP01','Ghost Rare',320000,800000],['2017-JPP02',sc,42000,150000],['2017-JPP03',ur,15000,50000]
+ ])add(items,'OCG|'+label(first)+'|'+code+'|'+grade(g),'hidden','JPY',lo,hi);
+
+ const early='Yu-Gi-Oh! Duel Monsters II: Dark Duel Stories promotional cards';
+ for(const [name,lo,hi] of [
+  ['Insect Armor with Laser Cannon',1000,2980],['Cyber Shield',580,1300],['Salamandra',680,1500],
+  ['Shine Palace',500,1600],["Harpie's Feather Duster",2400,9200],['Kunai with Chain',780,2200],
+  ['Crush Card Virus',7980,20000],['Acid Trap Hole',550,1400]
+ ])loose(early,name,ur,'dm2',lo,hi);
+ const memory='Yu-Gi-Oh! True Duel Monsters: Sealed Memories promotional cards';
+ loose(memory,"Harpie's Pet Dragon",ur,'memory',1700,6980);
+ loose(memory,'Zoa',ur,'memory',500,2000);
+ loose(memory,'Metalzoa',sc,'memory',9200,20000);
+ loose(memory,'Red-Eyes Black Metal Dragon',sc,'memory',9000,19000);
+ loose(memory,'Metalmorph',ur,'memory',800,1980);
+ const starter='EX Starter Box';
+ sealed(starter,'deck','starter-ex',34000,45900);
+ for(const [name,g,lo,hi] of [
+  ['Blue-Eyes White Dragon',ur,2980,6600],['Dark Magician',ur,1980,3980],
+  ['Winged Dragon, Guardian of the Fortress 1',sr,180,550],['Judge Man',sr,180,550],
+  ['Lord of D.',sc,380,980],['The Flute of Summoning Dragon',sc,280,980]
+ ])loose(starter,name,g,'starter-ex',lo,hi);
+ jp('SCB1-JPP01',ur,'handout',7980,12400);
+ jp('GBI-B01',ur,'handout',100,320);
+ jp('YGOPR-JP001',ur,'horakhty',390000,848000);
+ // The local WCS list calls this Common. A Super Rare with the same
+ // serial is a proxy only, never a direct sale for a Common.
+ for(const g of ['Common',sr])jp('WCS-AE403',g,'handout',9600,24800);
+ jp('2021-JPA01',sr,'handout',1200,2400);
+ jp('2023-JP001','Common','handout',120,350);
+ jp('2023-JP001',sr,'handout',800,2980);
+ jp('SSC1-JP001',npr,'collab',2080,3180);
+ jp('NSC1-JP001',npr,'collab',1480,3980);
+ jp('DEC1-JP001',npr,'collab',1380,2450);
+ jp('EFC1-JP001',npr,'collab',980,1980);
+ jp('EFC1-JPTKN',npr,'collab',260,550);
+ jp('MSC1-JP001','Common','collab',100,350);
+ jp('MSC1-JP001','Millennium Rare','collab',400,1200);
+ jp('MSC1-JP002','Common','collab',180,600);
+ jp('MSC1-JP002','Millennium Rare','collab',800,2600);
+ jp('PPC1-JP001','Common','collab',420,760);
+ jp('PPC1-JP001',npr,'collab',1480,2580);
+ jp('PPC1-JP002','Common','collab',620,1450);
+ jp('PPC1-JP002',npr,'collab',2700,3980);
+ for(const [set,name,g,lo,hi] of [
+  ['GU collaboration — Kuriboh','Kuriboh',npr,490,880],
+  ['GU 25th Anniversary Sweats Box — Blue-Eyes Toon Dragon','Blue-Eyes Toon Dragon',sc,3500,8980],
+  ['Crocs collaboration card','Crocodile',npr,6000,14900],
+  ['Nike Air Max 95 QS YGO — Trap of the Poisonous Scorpion (JP)','Trap of the Poisonous Scorpion',sc,60000,128000]
+ ])loose(set,name,g,'collab',lo,hi);
+ jp('GUC1-JP001',sc,'collab',3500,8980);
+ jp('NKC1-JP001',sc,'collab',60000,128000);
 
  // A published pre-release MSRP and an ungraded product range.
  // Use the range only on the matching TCG bundle, never a case or booster.
@@ -327,7 +419,15 @@ export function guides(fx={}){
  english(tsc,"Harpie's Pet Dragon",pr,'games',15,38);
  english(tsc,'Metalmorph',pr,'games',6,30);
  english('Yu-Gi-Oh! The Sacred Cards promotional cards (EU EN/FR/DE/IT)','Graceful Dice',pr,'games',11,47);
- loose('25th Anniversary Ultimate Kaiba Set',dragon,sc,'display',12000,21000);
+ loose('25th Anniversary Ultimate Kaiba Set',dragon,sc,'kaiba',8000,16000);
+ // Domestic comparisons for the numbered Japanese deck. The framed
+ // Secret copies and the later English anniversary set are separate.
+ for(const [lo,hi,numbers] of [
+  [400,780,[1]],[190,370,[2]],[320,680,[3]],[240,630,[4]],[90,200,[5]],[900,1480,[22]],
+  [40,95,[6,7,8,9,10,11,12,13,14,15,16,23,26,27,28,30,31,32,35,36,39,41,43,45,48,50,53,56,57,58,59,60]],
+  [25,75,[17,18,19,20,21,24,25,29,40,49,51,52,54,61]],
+  [70,200,[33,34,37,38,42,44,46,47,55]]
+ ])for(const n of numbers)jp('KC01-JP'+String(n).padStart(3,'0'),ur,'kaiba',lo,hi);
  jp('NYC1-JP001',qc,'display',13800,35500);
  sealed('Yu-Gi-Oh! Card Game 25th Anniversary "Blue-Eyes White Dragon" Ukiyo-e Style Limited OCG Card with Framed Stamp Set','bundle','display',18000,45000);
 
@@ -463,5 +563,8 @@ export function guides(fx={}){
   sealed(name,'box','sealed',250000,855000);
  }
  collectors({jp,loose,sealed});
+ reviewedIssues({jp,numbered,fx});
+ terminalGuides({jp,add,items});
+ regionalBands({fx,items,unit,add});
  return {items,unit,asOf};
 }

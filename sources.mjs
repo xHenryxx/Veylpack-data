@@ -11,6 +11,7 @@ export const norm=s=>String(s||'').trim().normalize('NFKC').toLowerCase().replac
 import {matches} from './pricing.mjs';
 import {calibrate} from './calibration.mjs';
 import {economy} from './training.mjs';
+import {asianRates} from './regional-bands.mjs';
 export function market(cards,singles,sealed,guide,csv,aggregate,rates){
  assert(guide.length>40000&&sealed.length>900&&singles.length>40000&&csv.length>30000);
  const products=providerRows(aggregate,true);
@@ -27,8 +28,13 @@ export function currency(text){
  const usd=Number(text.match(/currency=['"]USD['"] rate=['"]([\d.]+)['"]/)?.[1]);
  const jpy=Number(text.match(/currency=['"]JPY['"] rate=['"]([\d.]+)['"]/)?.[1]);
  assert(usd>0.3&&usd<4&&jpy>40&&jpy<500);
- const krw=Number(text.match(/currency=['"]KRW['"] rate=['"]([\d.]+)['"]/)?.[1]);
- return krw>500&&krw<4000?{USD:usd,JPY:jpy,KRW:krw}:{USD:usd,JPY:jpy};
+ const table={USD:usd,JPY:jpy};
+ for(const [,key,value] of text.matchAll(/currency=['"]([A-Z]+)['"] rate=['"]([\d.]+)['"]/g)){
+  if(!Object.hasOwn(asianRates,key))continue;
+  const [,low,high]=asianRates[key],v=Number(value);
+  if(v>low&&v<high)table[key]=v;
+ }
+ return table;
 }
 export function catalog(a,buffer){
  const cards={},ban={},images={},products={},locales=localizations(buffer,true);

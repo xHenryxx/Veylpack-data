@@ -233,6 +233,10 @@ export function completeReleases(cards,products,singles,guide){
  const byId=Map.groupBy(singles,x=>x.idExpansion);
  const prices=new Map(guide.map(x=>[x.idProduct,x]));
  const groups=[
+  [1090,'Banzai!',/^BNZ-(?:G001|DE002)$/,2],
+  [1510,'Yu-Gi-Oh! The Offical Magazine',/^YGMU-IT00[12]$/,2],
+  [1117,'Mattel Action Figure promotional cards: Series 1',/^MF01-EN001$/,1],
+  [1108,'Mattel Action Figure promotional cards: Series 2',/^MF02-EN00[1-4]$/,4],
   [1334,'Yu-Gi-Oh! Advent Calendar',/^AC11-DE0(?:0[1-9]|1\d|2[0-4])$/,24],
   [1504,'Yu-Gi-Oh! Advent Calendar ZEXAL Edition',/^AC14-DE0(?:0[1-9]|1\d|2[0-4])$/,24],
   [2311,'Yu-Gi-Oh! Advent Calendar',/^AC18-EN0(?:0[1-9]|1\d|2[0-4])$/,24],

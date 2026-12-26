@@ -52,15 +52,34 @@ export function regionalSeals(jp,products,sealed,singles){
  }
  return groups;
 }
-export function lateSubjects(groups,offers,add){
+// Some Japanese lists were compiled while only a provisional English
+// name was available. Only reuse it if both names identify one passcode.
+function betbAliases(cards){
+ const ids=new Map(),map=new Map();
+ for(const card of cards){
+  if(!card.id||!card.name)continue;
+  const n=printingName(card.name),old=printingName(card.misc_info?.[0]?.beta_name);
+  for(const s of [n,old])if(s)ids.set(s,ids.has(s)&&ids.get(s)!==card.id?null:card.id);
+  if(old&&old!==n)map.set(old,n);
+ }
+ return n=>ids.get(n)&&ids.get(n)===ids.get(map.get(n))?map.get(n):n;
+}
+export function lateSubjects(groups,offers,add,cards=[],missing=new Map()){
  for(const [id,subjects] of groups){
-  for(const [n,list] of Map.groupBy(subjects,x=>printingName(x.name))){
+  const records=Map.groupBy(subjects,x=>printingName(x.name));
+  const canonical=id===6666?betbAliases(cards):n=>n;
+  const destinations=Map.groupBy([...records.keys()],canonical);
+  for(const [original,list] of records){
+   const n=canonical(original);
+   if(destinations.get(n).length!==1)continue;
    if(!n||/^token(?:$| \()/.test(n)||list.length>8)continue;
    if(new Set(list.map(x=>x.idMetacard).filter(Boolean)).size>1)continue;
    list.sort((a,b)=>a.idProduct-b.idProduct);
    list.forEach((x,i)=>{
     const eur=+offers.get(x.idProduct);
-    if(positive(eur))add(guideKey(id,n,list.length,i),[null,eur],'CM:'+x.idProduct);
+    const key=guideKey(id,n,list.length,i);
+    if(positive(eur))add(key,[null,eur],'CM:'+x.idProduct);
+    else missing.set(key,x.idProduct);
    });
   }
  }

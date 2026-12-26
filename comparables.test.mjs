@@ -91,3 +91,28 @@ test('serial art, numbered reissue, local finishes and low-information priors ar
  assert(!jp('SET-JP015','Secret Rare'));
  assert(sealedGuide(model,'OCG','Original Artwork Duel Set: Kaiba','bundle').eur>10);
 });
+
+test('newsstand loose inserts do not inherit reprint prizes or other collector series',()=>{
+ const name='Exodius the Ultimate Forbidden Lord',code='WJMP-JP008';
+ const magazine=jp(code,'Ultra Rare'),prize=collectible(model,'OCG',code,'Ultra Rare','Starter Deck 2018 (first print)',name);
+ assert.equal(magazine.source,'newsstand');
+ assert.equal(prize.source,'hidden');
+ assert.ok(prize.eur>100*magazine.eur);
+ assert.equal(jp('SJMP-JP006','Normal Parallel Rare').kind,'estimate');
+ assert.ok(jp('SJMP-JP006','Normal Parallel Rare').eur<3);
+ assert.equal(jp('SJMP-JP006','Secret Rare'),undefined);
+ assert.equal(collectible(model,'TCG',code,'Ultra Rare'),undefined);
+ assert.equal(jp('SOD-JP019','Ultimate Rare'),undefined);
+ assert.equal(jp('SOD-JP019','Rare').source,'regular-jp');
+});
+test('retail scenario inputs follow FX, preserve actual finish and remain estimates',()=>{
+ const val=(AUD=2)=>collectible({...model,guides:guides({AUD})},'OCG','ESP2-KR061','Secret Rare');
+ assert.equal(val().kind,'estimate');
+ assert.equal(val(1).eur,2*val(2).eur);
+ assert.equal(val(0).eur,val(1.6412).eur);
+ assert.equal(jp('SP19-KR023','Secret Rare'),undefined);
+ assert.equal(jp('SP19-KR023','Extra Secret Rare').source,'special-kr');
+ assert.ok(jp('LART-KR019','Ultra Rare').eur<jp('LART-KR019','Secret Rare').eur);
+ assert.ok(jp('QCCU-JP002','Ultimate Rare').eur<jp('QCCU-JP002','Quarter Century Secret Rare').eur);
+ assert.equal(jp('EV11-KR007','Secret Rare').kind,'estimate');
+});

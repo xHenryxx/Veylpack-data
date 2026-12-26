@@ -40,6 +40,10 @@ export function retro(set,edition){
 // or tin by character. Keep the collector number, artwork and grade in
 // the key. Restrict changes of series name to the corresponding prefix.
 function listingGroup(code,issue){
+ // Stamped Day 2 cards. Only the YCS-specific award lists identify
+ // the circuit. The mixed YCS / WCQ packet remains an estimate.
+ if(/^25YC-ENP(?:0[1-9]|10)$/.test(code)&&issue.startsWith('ycs 2025-2026 - '))
+  return 'yu-gi-oh! championship series 2025 prize cards';
  const wave=code.match(/^DT0([567])-EN\d{3}$/);
  if(wave&&new RegExp('^duel terminal '+wave[1]+'[ab]$').test(issue))return issue.slice(0,-1);
  if(/^LART-EN\d{3}$/.test(code)&&/^the lost art promotion(?: (?:20\d\d )?[a-z]| vol\.\d+| \(series\))?$/.test(issue))
@@ -149,8 +153,13 @@ export function sheepKey(code,g,name){
 // The guide sometimes receives a Japanese release before the public
 // checklist. Match the sealed SKU independently. Individual cards must
 // also pass the local collector-series and per-subject multiplicity checks.
-// Expansion, sealed product IDs, guide row count, collector prefix.
+// Expansion, sealed product IDs, guide row count, collector prefix,
+// local row count when artwork variants are grouped by rarity.
 export const japaneseIssues=new Map([
+ ['beyond the brave',[6666,[898547,898548],167,'BETB-JP',134]],
+ ['original artwork collection',[6786,[914108,914109],346,'YAC1-JP',286]],
+ ['limit over collection: the heroes',[6508,[875182,875183],318,'LOCH-JP']],
+ ['limit over collection: the rivals',[6512,[878070,878071],318,'LOCR-JP']],
  ['revolution booster: toon / witchcrafter / unchained',[6619,[893546,893547],129,'RV01-JP']],
  ['revolution booster: cubic / marincess / ghostrick',[6980,[925976,925979],129,'RV02-JP']],
  ["30th anniversary demon's pack",[6622,[893959],3,'VP26-JP']],
@@ -341,6 +350,10 @@ export function collectible(model,region,code,g,set,name,profile,hasPeer=false){
  const full=numberOf(code);
  const setName=region+'|'+label(set)+'|';
  const key=(full?region+'|'+full:setName+label(name))+'|'+grade(g);
+ // A historic insert retained the original number and is valued
+ // separately when its specific sealed issue is known.
+ const issue=full&&setName+full+'|'+grade(g);
+ if(issue&&list[issue])return comparison(list[issue],model,issue);
  const demandFactor=(a,scale,bound)=>{
   const d=profile?.[0],w=Number.isFinite(d)?clamp((d-8)/scale,-bound,bound):0;
   return (a[1]/a[0])**w;
@@ -436,6 +449,48 @@ export function predict(model,region,id,g,set,year,profile,code){
  const collection=region==='TCG'&&trophy(code);
  const matched=collection&&(model.prizes?.[collection+'|'+g]||model.prizes?.[collection]);
  if(matched)return matched[0];
+ const raw=cohort(model,region,id,g,set,year,profile,code);
+ return territoryEstimate(model,region,id,g,profile,code,raw)?.eur??raw;
+}
+// Classic Korean boosters have different print volumes and price levels
+// from Japan and the older Asian-English editions with the same title.
+export function koreanClassic(code){
+ return /^(?:(?:LOB|MRD|SRL|PSV)-K|(?:LON|LOD|PGD|DCR|MFC|IOC|AST)-KR)\d{3}$/.test(code);
+}
+export function archiveBase(model,id,g,profile,code){
+ // Standardize the age and omit the aliased title before comparing a
+ // card's fitted popularity to the median of this grade on the same scale.
+ return cohort(model,'OCG',id,g,'',2004,profile,code);
+}
+export function territoryEstimate(model,region,id,g,profile,code,baseline){
+ if(region!=='OCG'||!code||!g)return;
+ const kr=koreanClassic(code)&&model.classicKR?.[g];
+ if(kr){
+  const [mid,base,count,...bins]=kr;
+  const d=profile?.[0],local=Number.isInteger(d)&&bins[d>>1]||mid;
+  const factor=clamp(archiveBase(model,id,g,profile,code)/base,.1,10);
+  const simple=g==='common'||g==='short print';
+  const eur=(simple?mid:local)*factor**(simple ? .08 : .25);
+  return {kind:'estimate',method:'regional',source:'CM-KR',reference:'KR|vintage|'+g,peers:count,eur};
+ }
+ const terminal=code.match(/^((?:DT(?:0[1-9]|1[0-4])|DTC[1-4])-JP)\d{3}$/);
+ const tactical=code.match(/^((?:TT01-JP[ABC]|TT02-JP[AB]))\d{2}$/);
+ const scope=terminal?.[1]||tactical?.[1]||code.match(/^([A-Z0-9]+-(?:AEC(?=\d{2}$)|AE|SC|TC|KR))[A-Z]?\d+$/)?.[1];
+ return regionalComparison(model,scope,g,baseline);
+}
+export function regionalComparison(model,scope,g,baseline){
+ if(!scope)return;
+ const ref='OCG|peer:'+scope+'|'+g,range=model.guides?.items?.[ref];
+ if(!range)return;
+ const peer=comparison(range,model,ref);
+ if(!peer||!positive(baseline))return;
+ // A family range sets a local scale, not a single price for all cards.
+ // Retain log variation from the individual prediction and then account
+ // for collation and edition at the point where they are actually known.
+ const weight=clamp(Math.log(range[1]/range[0])*.25,.35,.7);
+ return {...peer,method:'regional',eur:peer.eur*clamp(baseline/peer.eur,.15,7)**weight};
+}
+function cohort(model,region,id,g,set,year,profile,code){
  const v=features(region,id,g,set,year,profile,model.year,model.volume,code);
  let log=0;
  for(const k of v)log+=model.beta[k]||0;

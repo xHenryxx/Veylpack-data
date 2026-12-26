@@ -51,3 +51,17 @@ test('unmarked Japanese sets require independent names, compatible contents and 
  assert(!get([p],[...cm,{...cm[0],idProduct:201}]).prices[k]);
  assert(!get([p],cm,[...sealed,{...sealed[0],idExpansion:15}]).prices[k]);
 });
+
+test('isolated deck-common anomaly is removed, with automatic recovery on a supported observation',()=>{
+ const name='Fixture Deck',product={market:'OCG',region:'jp',name,rows:[['Example card','Common',1,'TT02-JPA28',{id:7}]]};
+ const singles=[{name:'Example card',idProduct:2,idExpansion:51}];
+ const sealed=[{idProduct:1,idExpansion:51,idCategory:36,name:name+' (OCG)'}];
+ const get=(avg30,low=null,p=product)=>matches([],singles,sealed,[{idProduct:1,avg30:18},{idProduct:2,avg30,low}],[],[p]).prices;
+ const k='ocg|7|TT02-JPA28|common';
+ assert.deepEqual(get(1.7)[k],[null,1.7]);
+ assert.equal(get(155)[k],undefined);
+ assert.equal(get(155,1)[k],undefined);
+ assert.deepEqual(get(155,130)[k],[null,155]);
+ const bonus={...product,rows:[['Example card','Secret Rare',1,'TT02-JPA28',{id:7}]]};
+ assert.deepEqual(get(155,null,bonus)['ocg|7|TT02-JPA28|secret rare'],[null,155]);
+});

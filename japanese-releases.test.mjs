@@ -66,3 +66,22 @@ test('specific release comparisons respect markets, packages, currency and prepa
  assert(retail.eur>8&&retail.eur<14);
  assert.equal(sealedGuide(model,'OCG','Premium Pack 6 (pre-release, 2003)','pack'),undefined);
 });
+
+test('Beyond the Brave aliases require a unique passcode and a single target in the expansion',()=>{
+ const ref={name:'First Translation',idProduct:10,idMetacard:42};
+ const card={name:'Final Name',id:101,misc_info:[{beta_name:ref.name}]};
+ const run=(inputs=[card],rows=[ref],id=6666)=>{
+  const result=new Map(),missing=new Map();
+  lateSubjects(new Map([[id,rows]]),new Map([[10,2]]),(k,v)=>result.set(k,v),inputs,missing);
+  return {result,missing};
+ };
+ const k=guideKey(6666,card.name,1,0);
+ assert.deepEqual(run().result.get(k),[null,2]);
+ assert(!run([card,{id:5,name:ref.name}]).result.has(k));
+ assert(!run([card,{id:5,name:card.name}]).result.has(k));
+ assert(!run([card],[ref,{...ref,name:card.name,idProduct:11}]).result.size);
+ assert(!run([card],[ref],111).result.has(guideKey(111,card.name,1,0)));
+ const pair=run([card],[ref,{...ref,idProduct:11}]);
+ assert(!pair.result.has(k));
+ assert.equal(pair.missing.get(guideKey(6666,card.name,2,1)),11);
+});

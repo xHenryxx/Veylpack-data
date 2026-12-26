@@ -1,10 +1,11 @@
 // GPL-3.0-only. Training uses the public snapshots only.
 import assert from 'node:assert/strict';
+import {estimateAsks,askIndex} from './indicators.mjs';
 import {refineFinishes} from './peers.mjs';
 import {guides} from './comparables.mjs';
 import {valueProducts} from './composition.mjs';
 import {amount,collectible,features,penalties,unitFeatures,unitPenalty,packageTitle,grade,label,title,printId,looseId,listedId,qualifiedId,displayPiece,positive,demand,supply,
- vintage,predict,trophy,cardGems,gemEUR,referenceUnit,sealedGuide,unitId} from './valuation.mjs';
+ vintage,predict,koreanClassic,archiveBase,trophy,cardGems,gemEUR,referenceUnit,sealedGuide,unitId} from './valuation.mjs';
 const round=n=>Math.round(n*1e4)/1e4;
 const median=a=>{
  const v=a.slice().sort((x,y)=>x-y),i=Math.floor(v.length/2);
@@ -132,6 +133,29 @@ export function unitStats(units,years,fx,year,excluded=new Set()){
  const packBeta=training.length>=400?fit(training,unitPenalty.map(v=>.8*v)):null;
  return {units:result,display,displayCount,packBeta,packTraining:training.length};
 }
+// Content from the Korean publisher is not guaranteed to be present in
+// the set archive. Rebuild the comparison table from identified sales.
+export function classicIndex(model,prices,levels,exclude=()=>false){
+ const groups=new Map(),table={};
+ for(const [key,pair] of Object.entries(prices)){
+  const fields=key.split('|'),[region,id,code,g]=fields;
+  if(region!=='ocg'||fields.length!==4||!koreanClassic(code)||!/^\d+$/.test(id)||
+     !positive(pair[1])||!levels[id]||exclude(key))continue;
+  const base=archiveBase(model,id,g,levels[id],code);
+  push(groups,g,{code,base:Math.log(base),d:levels[id][0],eur:Math.log(pair[1])});
+ }
+ for(const [g,rows] of groups){
+  if(rows.length<12||new Set(rows.map(r=>r.code.split('-')[0])).size<2)continue;
+  const mid=median(rows.map(r=>r.eur)),base=median(rows.map(r=>r.base));
+  const bands=Array.from({length:8},(_,d)=>{
+   const peers=rows.filter(x=>Number.isInteger(x.d)&&(x.d>>1)===d);
+   return peers.length?mid+(median(peers.map(x=>x.eur))-mid)*peers.length/(peers.length+8):mid;
+  });
+  const price=n=>Math.max(.0001,round(Math.exp(n)));
+  table[g]=[price(mid),price(base),rows.length,...bands.map(price)];
+ }
+ return table;
+}
 export function train(data,catalog,csv,fx,year,exclude=()=>false){
  const samples=[],awards=new Map(),prizes={};
  for(const [key,r] of catalog.codes){
@@ -146,8 +170,10 @@ export function train(data,catalog,csv,fx,year,exclude=()=>false){
  }
  assert(samples.length>0&&positive(fx.USD)&&positive(fx.JPY));
  for(const [k,list] of awards)if(list.length>=3)prizes[k]=[round(median(list)),list.length];
- return {schema:1,prizes,guides:guides(fx),year,volume:catalog.volume,usd:fx.USD,jpy:fx.JPY,gem:gemEUR,training:samples.length,beta:fit(samples),
+ const fitted={schema:1,prizes,guides:guides(fx),year,volume:catalog.volume,usd:fx.USD,jpy:fx.JPY,gem:gemEUR,training:samples.length,beta:fit(samples),
   ...unitStats(data.units,catalog.years,fx,year),...editions(data.prices,csv,catalog.codes,year)};
+ fitted.classicKR=classicIndex(fitted,data.prices,catalog.levels,exclude);
+ return fitted;
 }
 
 // Publish the fitted index as well as print estimates. Local-only variants
@@ -160,7 +186,9 @@ export function valueCatalog(data,catalog,model,products){
  const comparable=r=>individual(r.region,r.code,r.set)||collectible(model,r.region,r.code,r.g,r.set,r.name,catalog.levels[r.id],positive(adjustments[r.key]?.[0]))?.eur;
  for(const [id,p] of Object.entries(catalog.levels))values['c|'+id]=p;
  for(const [key,y] of Object.entries(catalog.years))values['y|'+key]=y;
- const adjustments={...refineFinishes(data,catalog,model),...data.adjusted};
+ const offers=estimateAsks(data,catalog,model);
+ const adjustments={...offers,...refineFinishes(data,catalog,model,values),...data.adjusted};
+ for(const [k,v] of Object.entries(offers))if(adjustments[k]===v)values['q|b|'+k]='CM-ASK:'+data.missing.get(k);
  for(const [key,v] of Object.entries(adjustments))values['b|'+key]=v;
  for(const [key,n] of Object.entries(data.hints))values['h|'+key]=round(n);
  for(const [key,r] of catalog.codes){
@@ -213,12 +241,33 @@ function summarize(ratios){
 }
 export function validation(data,catalog,csv,fx,year){
  const fit=train(data,catalog,csv,fx,year,holdout),errors={TCG:[],OCG:[],pack:[],box:[],deck:[],bundle:[]};
+ const ask=askIndex(data,catalog,year,holdout);
+ const trades={TCG:{base:[],adjusted:[]},OCG:{base:[],adjusted:[]}};
  for(const [key,r] of catalog.codes){
   if(!holdout(key))continue;
   const eur=amount(data.prices[key],fx.USD);
   if(!positive(eur))continue;
   const p=predict(fit,r.region,r.id,r.g,r.set,r.year,catalog.levels[r.id],key.split('|')[r.region==='TCG'?1:2]);
   errors[r.region].push(p/eur);
+  const id=data.refs?.['q|'+key]?.match(/(?:^|\+)CM:(\d+)$/)?.[1],euro=data.prices[key][1];
+  const row=id&&data.sales?.get(+id);
+  const comparison=row?.idCategory===5&&positive(euro)&&ask(r,row.low,p);
+  if(comparison){
+   trades[r.region].base.push(p/euro);
+   trades[r.region].adjusted.push(comparison.eur/euro);
+  }
+ }
+ const classic={base:[],regional:[]};
+ for(const [key,pair] of Object.entries(data.prices)){
+  const fields=key.split('|'),[region,id,code,g]=fields,profile=catalog.levels[id];
+  if(region!=='ocg'||fields.length!==4||!koreanClassic(code)||!profile||
+    !positive(pair[1])||!holdout(key)||!fit.classicKR[g])continue;
+  classic.base.push(archiveBase(fit,id,g,profile,code)/pair[1]);
+  classic.regional.push(predict(fit,'OCG',id,g,'',2004,profile,code)/pair[1]);
+ }
+ if(classic.base.length){
+  errors.krClassicBase=classic.base;
+  errors.krClassicRegional=classic.regional;
  }
  // Test the fallback for a sealed item even in the absence of its contents.
  const keys=new Set(Object.keys(data.units).map(k=>k.replace(/^usd\|/,'')).filter(k=>!k.includes('edition:')&&holdout(k)));
@@ -232,6 +281,9 @@ export function validation(data,catalog,csv,fx,year){
   errors[kind].push(referenceUnit(fallback,reg,kind,date,0,0,0,0,name).eur/eur);
  }
  const results=Object.fromEntries(Object.entries(errors).map(([k,a])=>[k,summarize(a)]));
+ for(const [region,series] of Object.entries(trades))if(series.base.length){
+  for(const [method,list] of Object.entries(series))results[region+'Ask'+method[0].toUpperCase()+method.slice(1)]=summarize(list);
+ }
  console.log('Validation, withheld prices',results);
  for(const k of ['TCG','OCG'])if(results[k].n>=500){
   assert(results[k].medianFactor<3&&results[k].bias>.5&&results[k].bias<2,'Price validation '+k);

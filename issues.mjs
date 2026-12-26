@@ -56,6 +56,8 @@ export function canonicalIssue(x){
  let g=grade(x.rarity),n=x.label;
  const before=n.trim(),tail=' ('+x.code.toLowerCase()+')';
  if(before.toLowerCase().endsWith(tail))n=before.slice(0,-tail.length);
+ if(x.id===654634&&x.code==='DOOD-ENSP1'&&label(x.group)==='doom of dimensions'&&
+    g==='secret rare'&&n==='Jupiter the Power Patron of Destruction (SR)')return {...x,label:n.slice(0,-5)};
  if(/^TBC1-EN0(?:0[1-9]|1[0-4])$/.test(x.code)&&label(x.group)==='the pot collection'&&g==='ultra rare')
   return {...x,label:n,rarity:'Ultra Parallel Rare'};
  if(/^DOD-00[1-3]$/.test(x.code)&&label(x.group)==='dawn of destiny xbox'&&g==='prismatic secret rare'){

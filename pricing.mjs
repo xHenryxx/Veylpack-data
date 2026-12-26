@@ -1,5 +1,8 @@
 // GPL-3.0-only. Observations require an identified printing, not a card-wide low.
 import {norm,label,grade,title,version,printId,unitId,displayPiece,retro,positive,tinName,printingName,japaneseTitle} from './valuation.mjs';
+import {magazine,limitedArt} from './magazines.mjs';
+import {structurePeers} from './indicators.mjs';
+import {promotional} from './promotional.mjs';
 import {usSealed} from './us-sealed.mjs';
 import {canonicalIssue,additionalIssues,separateIssues,printedNames,unindexedIssues} from './issues.mjs';
 import {finishGroups,checklistName} from './peers.mjs';
@@ -133,7 +136,8 @@ export function matches(cards,singles,sealed,guide,csv,products=[]){
  // can otherwise depress or inflate an illiquid printing by orders of magnitude.
  const offers=new Map(guide.map(x=>[x.idProduct,[x.avg30,x.avg7,x.avg].find(valid)]));
  const korea=new Map(),exp=new Map(),cm=new Map(),cmProducts=new Map(),us=new Map(),usProducts=new Map();
- const prices={},units={},refs={},hints={};
+ const prices={},units={},refs={},hints={},missing=new Map(),sales=new Map();
+ for(const row of guide)unique(sales,row.idProduct,row);
  for(const x of sealed){
   // Three catalogue boxes carry the single-pack category. Never
   // collapse an explicitly labelled box onto a matching loose pack.
@@ -194,7 +198,7 @@ export function matches(cards,singles,sealed,guide,csv,products=[]){
  }
  const out=new Map(),seen=new Set(),counts=new Map(),names=new Map(),candidateKeys=new Map();
  const add=(k,p,s)=>{if(p.some(valid))unique(out,k,[p,s])};
- lateSubjects(groups,offers,add);
+ lateSubjects(groups,offers,add,cards,missing);
  separateIssues(csv,products,add,hints);
  unindexedIssues(products,us,plain,add);
  printTreatments(csv,cards,add);
@@ -274,7 +278,14 @@ export function matches(cards,singles,sealed,guide,csv,products=[]){
   const expansion=exp.get(base);
   const eu=gifts.get([region,code,name,grade(g)].join('|'))||expansion&&((names.get(set)||0)<=1&&(counts.get(set)||0)<=1)&&
     (region!=='OCG'||checklistName(printingName(name))&&(!locale||locale==='jp')&&(!/-[A-Z]{2}\d/i.test(code)||/-JP/i.test(code)))&&cm.get(expansion+'|'+printingName(name));
-  const eur=valid(eu?.[0])?+eu[0]:null,matched=possible[0];
+  if(eu?.[1]&&!valid(eu[0]))unique(missing,key,eu[1]);
+  // A guaranteed common priced several times higher than the entire
+  // sealed deck, with no confirming offer, is unsafe as a unit sale.
+  // Re-evaluate the evidence on every refresh. Keep random upgrades.
+  const deck=region==='OCG'&&grade(g)==='common'&&units[unitId(region,product,'deck')];
+  const sale=eu?.[1]&&sales.get(eu[1]);
+  const outlier=deck&&valid(eu?.[0])&&eu[0]>2*deck&&!(sale?.low>=eu[0]/2);
+  const eur=valid(eu?.[0])&&!outlier?+eu[0]:null,matched=possible[0];
   let usd=valid(prior)?+prior:null,sources=usd?'YGO':'';
   if(matched){
    for(const [k,v] of matched.prices)if(valid(v))add(key+'|edition:'+version(k),[+v,null],'CSV:'+matched.id);
@@ -318,6 +329,10 @@ export function matches(cards,singles,sealed,guide,csv,products=[]){
   prices[k]=[us||null,eur];
   refs['q|'+k]=(us?refs['q|'+k]+'+':'')+'CM:'+id;
  }
+ promotional(cards,products,singles,guide,csv,prices,refs);
+ magazine(cards,products,singles,sales,prices,refs,missing);
+ limitedArt(products,singles,offers,paired,missing,refs);
+ for(const [k,v] of structurePeers(products,prices))if(!paired.has(k))paired.set(k,v);
  console.log('Market audit',{direct,ambiguous,exceptional,ocg,japanese:jp.size});
- return {prices,units,refs,hints,paired,demos,serials:serialPeers(cards,singles,guide),signals:unitSignals(cmProducts,guide,units),finishes:finishGroups(products,singles,exp,offers)};
+ return {prices,units,refs,hints,paired,demos,missing,sales,serials:serialPeers(cards,singles,guide),signals:unitSignals(cmProducts,guide,units),finishes:finishGroups(products,singles,exp,offers,sales)};
 }
