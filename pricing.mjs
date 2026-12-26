@@ -1,8 +1,9 @@
 // GPL-3.0-only. Observations require an identified printing, not a card-wide low.
 import {norm,label,grade,title,version,printId,unitId,displayPiece,retro,positive,tinName,printingName,japaneseTitle} from './valuation.mjs';
-import {canonicalIssue,additionalIssues,separateIssues} from './issues.mjs';
+import {canonicalIssue,additionalIssues,separateIssues,printedNames,unindexedIssues} from './issues.mjs';
 import {finishGroups,checklistName} from './peers.mjs';
-import {linkInserts,annualGifts,unnumbered,printTreatments,foilComparison,serialPeers,demoAndTokens} from './regional.mjs';
+import {completeReleases,linkInserts,annualGifts,unnumbered,printTreatments,foilComparison,serialPeers,demoAndTokens} from './regional.mjs';
+import {regionalSeals,lateSubjects} from './japanese-releases.mjs';
 export {norm};
 const valid=x=>positive(+x);
 const unique=(m,k,v)=>m.set(k,m.has(k)?null:v);
@@ -124,6 +125,7 @@ function unitSignals(index,guide,units){
 }
 export function matches(cards,singles,sealed,guide,csv,products=[]){
  const jp=japaneseExpansions(cards,singles,sealed,csv,products);
+ const groups=regionalSeals(jp,products,sealed,singles);
  // Prefer the broader matched market average. An isolated recent sale
  // can otherwise depress or inflate an illiquid printing by orders of magnitude.
  const offers=new Map(guide.map(x=>[x.idProduct,[x.avg30,x.avg7,x.avg].find(valid)]));
@@ -163,7 +165,7 @@ export function matches(cards,singles,sealed,guide,csv,products=[]){
  for(const x of singles)unique(cm,x.idExpansion+'|'+printingName(x.name),[offers.get(x.idProduct),x.idProduct]);
  linkInserts(products,singles,exp);
  const gifts=annualGifts(singles,offers,cm,cards);
- const canonical=csv.map(canonicalIssue);
+ const same=printedNames(cards),canonical=csv.map(canonicalIssue);
  for(const x of canonical){
   if(x.code&&x.rarity)append(us,norm(x.code)+'|'+grade(x.rarity),x);
   else{
@@ -189,7 +191,9 @@ export function matches(cards,singles,sealed,guide,csv,products=[]){
  }
  const out=new Map(),seen=new Set(),counts=new Map(),names=new Map(),candidateKeys=new Map();
  const add=(k,p,s)=>{if(p.some(valid))unique(out,k,[p,s])};
+ lateSubjects(groups,offers,add);
  separateIssues(csv,products,add,hints);
+ unindexedIssues(products,us,plain,add);
  printTreatments(csv,cards,add);
  demoAndTokens(singles,offers,csv,add);
  unnumbered(products,exp,cm,add);
@@ -237,22 +241,23 @@ export function matches(cards,singles,sealed,guide,csv,products=[]){
    // The non-foil treatment is the same. Keep a generic market listing
    // as a comparison only. The source does not attest print frequency.
    const peers=us.get(norm(code)+'|common')||[];
-   if(peers.length===1&&printingName(plain(peers[0]))===printingName(name)){
+   if(peers.length===1&&same(id,name,plain(peers[0]))){
     const v=preferred(peers[0].prices)?.[1];
     if(valid(v))hints[key]=+v;
    }
   }
   // Every disambiguator must survive the join. Keep any unlabeled
   // comparable for the estimator only, including alternate artwork.
-  if(variants||region==='TCG'&&/^(?:RP0[12]-|(?:LOB|MRD|SRL|PSV|IOC|DCR)-EN)/i.test(code)||possible.length>1||possible.length&&printingName(plain(possible[0]))!==printingName(name)){
+  if(variants||region==='TCG'&&/^(?:RP0[12]-|(?:LOB|MRD|SRL|PSV|IOC|DCR)-EN)/i.test(code)||possible.length>1||possible.length&&!same(id,name,plain(possible[0]))){
    ambiguous++;
    const values=[];
    for(const x of possible){
     const full=plain(x);
-    if(printingName(full)!==printingName(name)&&!printingName(full).startsWith(printingName(name)+' ('))continue;
+    const compatible=same(id,name,full);
+    if(!compatible&&!printingName(full).startsWith(printingName(name)+' ('))continue;
     const v=preferred(x.prices)?.[1];
     if(!valid(v))continue;
-    const qualified=key+'|'+label(x.group)+'|'+full;
+    const qualified=key+'|'+label(x.group)+'|'+(compatible?name:full);
     add(qualified,[+v,null],'CSV:'+x.id);
     for(const [e,n] of x.prices)if(valid(n))add(qualified+'|edition:'+version(e),[+n,null],'CSV:'+x.id);
     values.push(+v);
@@ -278,8 +283,19 @@ export function matches(cards,singles,sealed,guide,csv,products=[]){
   if(region==='OCG'&&eur)ocg++;
   add(key,[usd,eur],sources);
  }
- for(const c of cards)for(const s of c.card_sets||[]){
-  if(/rare|print|common|starfoil|^cr$/i.test(s.set_rarity))lookup('TCG',c.id,c.name,s.set_name,s.set_code,s.set_rarity,s.set_price);
+ for(const c of cards){
+  const starfoils=new Set();
+  for(const s of c.card_sets||[]){
+   if(!/rare|print|common|starfoil|^cr$/i.test(s.set_rarity))continue;
+   // The checklist can repeat both 'Starfoil' and 'Starfoil Rare'
+   // for one printing. Deduplicate catalogue aliases, never feed offers.
+   if(grade(s.set_rarity)==='starfoil rare'){
+    const k=label(s.set_name)+'|'+norm(s.set_code);
+    if(starfoils.has(k))continue;
+    starfoils.add(k);
+   }
+   lookup('TCG',c.id,c.name,s.set_name,s.set_code,s.set_rarity,s.set_price);
+  }
  }
  for(const p of products)if(p.market!=='MD'){
   for(const [name,g,,code,info] of p.rows)lookup(p.market,info?.id,name,p.name,code,g,null,true,p.region);
@@ -292,6 +308,13 @@ export function matches(cards,singles,sealed,guide,csv,products=[]){
  }
  additionalIssues(cards,canonical,add,us,hints,seen);
  for(const [k,a] of out)if(a){prices[k]=a[0];refs['q|'+k]=a[1]}
+ const {direct:issues,paired,demos}=completeReleases(cards,products,singles,guide);
+ for(const [k,[eur,id]] of issues){
+  if(prices[k]?.[1])continue;
+  const us=refs['q|'+k]?.startsWith('CSV:')&&prices[k]?.[0];
+  prices[k]=[us||null,eur];
+  refs['q|'+k]=(us?refs['q|'+k]+'+':'')+'CM:'+id;
+ }
  console.log('Market audit',{direct,ambiguous,exceptional,ocg,japanese:jp.size});
- return {prices,units,refs,hints,serials:serialPeers(cards,singles,guide),signals:unitSignals(cmProducts,guide,units),finishes:finishGroups(products,singles,exp,offers)};
+ return {prices,units,refs,hints,paired,demos,serials:serialPeers(cards,singles,guide),signals:unitSignals(cmProducts,guide,units),finishes:finishGroups(products,singles,exp,offers)};
 }

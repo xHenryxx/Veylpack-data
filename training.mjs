@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {refineFinishes} from './peers.mjs';
 import {guides} from './comparables.mjs';
 import {valueProducts} from './composition.mjs';
-import {amount,collectible,features,penalties,unitFeatures,unitPenalty,packageTitle,grade,label,title,printId,looseId,qualifiedId,displayPiece,positive,demand,supply,
+import {amount,collectible,features,penalties,unitFeatures,unitPenalty,packageTitle,grade,label,title,printId,looseId,listedId,qualifiedId,displayPiece,positive,demand,supply,
  vintage,predict,trophy,cardGems,gemEUR,referenceUnit,unitId} from './valuation.mjs';
 const round=n=>Math.round(n*1e4)/1e4;
 const median=a=>{
@@ -42,7 +42,7 @@ export function catalogRows(cards,products,year){
   if(y>=1996&&y<=year+1)years[p.market+'|'+set]=y;
   for(const [name,rarity,,code,info] of p.rows){
    const id=info?.id||label(name),g=grade(rarity);
-   const key=code&&printId(p.market,id,code,g);
+   const key=code&&(p.market==='TCG'&&!info?.id?listedId(code,g,set,name):printId(p.market,id,code,g));
    const row={region:p.market,id,name,code,g,set,year:y,key:key||looseId(p.market,g,set,name)};
    rows.push(row);
    if(p.market==='MD')continue;
@@ -243,6 +243,8 @@ export function economy(cards,products,data,csv,fx,year=new Date().getUTCFullYea
  const model=train(data,catalog,csv,fx,year);
  model.signals=data.signals||{};
  Object.assign(model.guides.items,data.serials);
+ for(const [key,[eur,id]] of Object.entries(data.demos||{}))
+  model.guides.items['TCG|'+key]=[eur,eur,'EUR','CM-low:'+id];
  if(model.training>1000)model.validation=validation(data,catalog,csv,fx,year);
  const valuation=valueCatalog(data,catalog,model,products);
  return {prices:data.prices,units:data.units,valuation};

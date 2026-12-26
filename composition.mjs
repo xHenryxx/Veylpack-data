@@ -1,6 +1,6 @@
 // GPL-3.0-only. Estimate one acquisition, not the sum of an entire checklist.
 import assert from 'node:assert/strict';
-import {amount,displayPiece,label,printId,qualifiedId,looseId,unitId,grade,productType,shopPrice,paidOffer,
+import {amount,displayPiece,label,printId,listedId,qualifiedId,looseId,unitId,localUnit,regionalPack,grade,productType,shopPrice,paidOffer,
         sealedGuide,sealedSignal,collectible,predict,positive,referenceUnit} from './valuation.mjs';
 
 export function slotBasket(distribution,items){
@@ -59,7 +59,8 @@ export function valueProducts(data,products,model,levels,values){
   assert(!visited.has(p.ref),'Cyclic components');
   visited.add(p.ref);
   const region=p.market,type=p.components?'bundle':productType(p.name);
-  const key=unitId(region,p.name,type),offer=shopPrice(p.name);
+  const market=region==='OCG'?regionalPack(p.name,p.rows,p.region):'';
+  const key=localUnit(region,p.name,type,market),offer=shopPrice(p.name);
   if(region==='MD'){
    const gems=(paidOffer(p.name)/model.gem)||offer||(type==='deck'||p.rows.length>=40&&p.distribution==='preconstructed'?500:100);
    values['d|'+label(p.name)]=gems;
@@ -67,9 +68,10 @@ export function valueProducts(data,products,model,levels,values){
   }else if(direct(key)){
    memo.set(p.ref,direct(key));
   }else{
-   const guide=sealedGuide(model,region,p.name,type)||sealedGuide(model,region,p.name,'bundle');
+   const guide=sealedGuide(model,region,p.name,type,'',market)||sealedGuide(model,region,p.name,'bundle','',market);
    const items=p.rows.map(([raw,g,n,code,info])=>{
-    const id=info?.id||label(raw),k=code?printId(region,id,code,g):looseId(region,g,p.name,raw);
+    const id=info?.id||label(raw);
+    const k=!code?looseId(region,g,p.name,raw):region==='TCG'&&!info?.id?listedId(code,g,p.name,raw):printId(region,id,code,g);
     const display=!code&&region==='TCG'&&displayPiece(p.name)&&direct(unitId(region,p.name,'bundle'));
     const eur=amount(data.prices[qualifiedId(k,p.name,raw)]||data.prices[k],model.usd)||values['e|'+k]||display||
      collectible(model,region,code,g,p.name,raw,levels[id])?.eur||predict(model,region,id,grade(g),label(p.name),p.date,levels[id],code);

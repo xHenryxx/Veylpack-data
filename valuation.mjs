@@ -9,6 +9,16 @@ export const grade=s=>label(s).replace(/^starfoil$/,'starfoil rare').replace(/^c
 export const title=s=>label(s).replace(/\s*-?\s*booster (?:pack|box)$/,'').replace(/ booster$| box set$/,'');
 export const version=s=>norm(s).replace(/ edition$/,'').replace(/^first$/,'1st');
 export const numberOf=code=>String(code||'').normalize('NFKC').replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,'').trim().toUpperCase();
+// Some earlier local catalogues placed the event month in the collector
+// number field. Use the actual number for both present and future offers.
+export function actualNumber(region,code,set,name,g){
+ const n=label(name);
+ if(region==='OCG'&&code==='2024-02'&&grade(g)==='quarter century secret rare'){
+  if(n==='dark magician'&&label(set)==='the legend of duelist quarter century - dark magician (2024-02-03)')return 'TD01-JP001';
+  if(n==='blue-eyes white dragon'&&label(set)==='the legend of duelist quarter century - blue-eyes white dragon (2024-02-04)')return 'TD02-JP001';
+ }
+ return code;
+}
 export const printId=(region,id,code,g)=>(region==='OCG'?'ocg|':'')+[id,numberOf(code),grade(g)].join('|');
 // Numbers are absent on some collectibles. A set-specific key prevents
 // those issues from inheriting the base card's ordinary reference price.
@@ -26,9 +36,43 @@ export function retro(set,edition){
  if(year!==early&&year!==late)return;
  return {year,listing:name+(year===late?' (2020 date reprint)':''),name};
 }
+// A checklist may divide a vending release by wave, magazine by month,
+// or tin by character. Keep the collector number, artwork and grade in
+// the key. Restrict changes of series name to the corresponding prefix.
+function listingGroup(code,issue){
+ const wave=code.match(/^DT0([567])-EN\d{3}$/);
+ if(wave&&new RegExp('^duel terminal '+wave[1]+'[ab]$').test(issue))return issue.slice(0,-1);
+ if(/^LART-EN\d{3}$/.test(code)&&/^the lost art promotion(?: (?:20\d\d )?[a-z]| vol\.\d+| \(series\))?$/.test(issue))
+  return 'the lost art promotion';
+ if(/^JUMP-EN\d{3}$/.test(code)&&(/^shonen jump\b/.test(issue)||['limited edition 1','yu-gi-oh! duelist volume 16','yu-gi-oh! millennium world volume 4'].includes(issue)))
+  return 'shonen jump magazine promos';
+ const tin=code.match(/^CT(07|08|09|10)-EN\d{3}$/);
+ if(tin){
+  const y=2003+Number(tin[1]);
+  if(issue.startsWith('collectible tins '+y+' wave ')||issue.startsWith(y+' collectible tins wave '))
+   return y+' collectors tin'+(y===2012?'':'s');
+ }
+ if(/^[A-Z0-9]+-ENSP1$/.test(code))return issue.replace(/ premiere! promotional card$/,'');
+ // These are the original checklists. Preserve '(2020 date reprint)'
+ // when it is present in the product name or requested as an edition.
+ if(/^LCKC-EN/.test(code)&&issue==='legendary collection kaiba mega pack')return 'legendary collection kaiba';
+ if(/^YGLD-EN/.test(code)&&issue==="yugi's legendary decks")return 'king of games: '+issue;
+ if(/^SDBE-EN/.test(code)&&issue==='saga of blue-eyes white dragon structure deck')return 'structure deck: saga of blue-eyes white dragon';
+ if(/^SDLI-EN/.test(code)&&issue==='realm of light structure deck')return 'structure deck: realm of light';
+ return issue;
+}
+export function listedId(code,g,set,name){
+ return ['listed',numberOf(code),grade(g),label(set),label(name)].join('|');
+}
 export function qualifiedId(key,set,name,edition=''){
  const match=key.startsWith('ocg|')?null:retro(set,edition);
  let issue=match?.listing||label(set);
+ if(/^\d+\|/.test(key)&&!match){
+  const code=key.split('|')[1];
+  issue=listingGroup(code,issue);
+  if(edition==='2020'&&/^(?:SDBE|LCKC|YGLD|SDLI)-EN/.test(code)&&!issue.endsWith(' (2020 date reprint)'))
+   issue=issue.replace('blue-eyes white dragon','blue eyes white dragon')+' (2020 date reprint)';
+ }
  if(/^\d+\|(?:LOB|MRD|SRL|PSV|IOC|DCR)-EN\d+\|/.test(key)&&
     /^(legend of blue eyes white dragon|metal raiders|spell ruler|pharaoh's servant|invasion of chaos|dark crisis)$/.test(issue))
   issue+=' (worldwide english)';
@@ -102,8 +146,50 @@ export function sheepKey(code,g,name){
  if(![color+' sheep token','token (card)','token'].includes(label(name)))return;
  return 'token|'+code+'|'+color;
 }
+// The guide sometimes receives a Japanese release before the public
+// checklist. Match the sealed SKU independently. Individual cards must
+// also pass the local collector-series and per-subject multiplicity checks.
+// Expansion, sealed product IDs, guide row count, collector prefix.
+export const japaneseIssues=new Map([
+ ['revolution booster: toon / witchcrafter / unchained',[6619,[893546,893547],129,'RV01-JP']],
+ ['revolution booster: cubic / marincess / ghostrick',[6980,[925976,925979],129,'RV02-JP']],
+ ["30th anniversary demon's pack",[6622,[893959],3,'VP26-JP']],
+ ['world premiere pack 2026',[6641,[895923,895924],110,'WPP7-JP']],
+ ['limited pack gx: ra yellow',[6667,[900269,900270],106,'LPG2-JP']],
+ ['utility selection',[6690,[902559,902562],198,'UT01-JP']],
+ ['original artwork duel set: yugi',[6984,[926419],49,'YAS1-JP']],
+ ['original artwork duel set: joey',[6985,[926420],51,'YAS2-JP']],
+ ['original artwork duel set: kaiba',[6986,[926421],52,'YAS3-JP']],
+ ['magic ruler',[4931,[608814,608819],53,'MR-']],
+ ["pharaoh's servant",[4929,[608812,608818],56,'PS-']],
+ ['premium pack',[4940,[608886],10,'']],
+ ['premium pack 2',[4935,[608885],8,'']]
+]);
+export const guideKey=(expansion,name,count,i)=>
+ ['ocg','cm',expansion,printingName(name),count,i].join('|');
+
+// The Asian-English LOB and MRD checklists have 126 and 144 entries.
+// The Japanese originals have 61 and 84. Archive captions can conflate
+// them. Resolve the print series before using an OCG pack price.
+export function regionalPack(name,rows,locale){
+ const clean=title(name).replace(/ \((?:international ocg|japanese)\)$/,'');
+ if(!koreanDisplay(clean))return '';
+ if(locale==='ae'||locale==='kr')return locale;
+ if(!rows?.length)return '';
+ if(rows.every(r=>/-KR?\d+$/.test(r[3])))return 'kr';
+ if(rows.every(r=>/^(?:(?:LOB|MRD|MRL|PSV|LON|LOD|PGD|MFC|DCR)-|(?:IOC|AST)-AE)\d{3}$/.test(r[3])))return 'ae';
+ return '';
+}
+export function localUnit(region,name,kind,edition){
+ const series=region==='OCG'&&edition&&koreanDisplay(title(name).replace(/ \((?:international ocg|japanese)\)$/,''))&&/^(ae|kr)$/.test(edition);
+ const set=series?name.replace(/ \((?:international ocg|japanese)\)$/i,''):name;
+ return unitId(region,set,kind)+(edition?'|edition:'+edition:'');
+}
 export function japaneseTitle(name){
  const n=title(name);
+ if(n==='tactical-try deck: evil★twin the kaito pair')return n.replace('★','');
+ if(n==='starter deck 2014 enhancement')return 'starter deck 2014 enhancement pack';
+ if(/^(?:premium pack(?: 2)?|magic ruler|pharaoh's servant) \(japanese\)$/.test(n))return n.slice(0,-11);
  if(/^(?:expert edition|duelist legacy) volume\.? ?[1-5]$/.test(n))return n.replace(/volume\.? ?/,'volume.');
  if(/^vol\. ?[1-7]$/.test(n))return n.replace('vol. ','vol.');
  if(/^deck[ -]build pack: /.test(n))return n.replace('deck build','deck-build').replace(': dark savers',': dark saviors');
@@ -221,6 +307,11 @@ export function unitId(region,name,kind){
  const n=packageTitle(region,name,kind);
  // The desktop treats these full starter kits as bundles. The publisher
  // lists the same SKU as a deck. Exclude decks-only packs and displays.
+ if(region==='OCG'){
+  if(kind==='bundle'&&n.startsWith('tactical-try deck: '))kind='deck';
+  if(kind==='promo'&&/^(?:20th anniversary (?:legend|secret) selection|quarter century (?:anniversary|legendary) selection|duel academia selection|30th anniversary demon's pack|v jump edition(?: 2)?|limited edition 1[24])$/.test(n))kind='pack';
+  if(kind==='pack'&&/^(?:original artwork duel set: (?:yugi|joey|kaiba)|quarter century duel set ".+")$/.test(n))kind='bundle';
+ }
  if(region==='TCG'&&kind==='bundle'&&/^(?:speed duel starter decks: (?:destiny masters|duelists of tomorrow|match of the millennium|twisted nightmares|ultimate predators)|egyptian god deck: (?:slifer the sky dragon|obelisk the tormentor))$/.test(n))kind='deck';
  return (region==='OCG'?'ocg|':'')+n+'|'+kind;
 }
@@ -254,11 +345,13 @@ export function collectible(model,region,code,g,set,name,profile,hasPeer=false){
   const d=profile?.[0],w=Number.isFinite(d)?clamp((d-8)/scale,-bound,bound):0;
   return (a[1]/a[0])**w;
  };
+ const demo=region==='TCG'&&demoKey(full,g,name);
+ if(demo&&list['TCG|'+demo])return comparison(list['TCG|'+demo],model,'TCG|'+demo);
  const artKey=key+'|extended';
  if(list[artKey]&&/\(extended art\)$/i.test(name))return comparison(list[artKey],model,artKey);
  if(list[key]){
   const a=list[key];
-  const tier=['foil20','foil25','foilpr','colour','movie-pool'].includes(a[3]);
+  const tier=['foil20','foil25','foilpr','colour','movie-pool','ae-holo'].includes(a[3]);
   return comparison(a,model,key,tier?demandFactor(a,40,.2):1);
  }
  if(!full){
@@ -281,8 +374,8 @@ export function japaneseLimited(model,code,g,alternate,emblem){
  const key='OCG|'+code+'|'+(alternate?'alternate':'emblem')+'|'+grade(g);
  return comparison(model.guides?.items?.[key],model,key);
 }
-export function sealedGuide(model,region,name,kind,subject=''){
- const k=unitId(region,name,kind)+(subject?'|subject:'+label(subject):'');
+export function sealedGuide(model,region,name,kind,subject='',edition=''){
+ const k=localUnit(region,name,kind,edition)+(subject?'|subject:'+label(subject):'');
  return comparison(model.guides?.unit?.[k],model,k);
 }
 export function family(g){

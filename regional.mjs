@@ -223,3 +223,65 @@ export function serialPeers(cards,singles,guide){
  }
  return result;
 }
+
+// Public price rows have no printed rarity or collector number. A title
+// alone is not a join. Use only a reviewed expansion, exact name multiset,
+// exact serial family, and a single finish per name. For duplicates an
+// average of the two prices is only an estimate (never a direct listing).
+export function completeReleases(cards,products,singles,guide){
+ const direct=new Map(),paired=new Map(),demos={};
+ const byId=Map.groupBy(singles,x=>x.idExpansion);
+ const prices=new Map(guide.map(x=>[x.idProduct,x]));
+ const groups=[
+  [1334,'Yu-Gi-Oh! Advent Calendar',/^AC11-DE0(?:0[1-9]|1\d|2[0-4])$/,24],
+  [1504,'Yu-Gi-Oh! Advent Calendar ZEXAL Edition',/^AC14-DE0(?:0[1-9]|1\d|2[0-4])$/,24],
+  [2311,'Yu-Gi-Oh! Advent Calendar',/^AC18-EN0(?:0[1-9]|1\d|2[0-4])$/,24],
+  [2664,'Yu-Gi-Oh! Advent Calendar',/^AC19-EN0(?:0[1-9]|1\d|2[0-4])$/,24],
+  [1379,'Duel Terminal - Preview Wave 2',/^DTP1-EN0(?:0[1-9]|[12]\d|3[01])$/,31],
+  [1651,'2-Player Starter Deck: Yuya & Declan',/^YS15-EN[YD](?:[01]\d|20)$/,42]
+ ];
+ for(const [expansion,issue,code,total] of groups){
+  const eu=byId.get(expansion);
+  if(eu?.length!==total||new Set(eu.map(x=>x.idProduct)).size!==total)continue;
+  let rows;
+  if(expansion===1651){
+   rows=[];
+   for(const c of cards)for(const s of c.card_sets||[])if(label(s.set_name)===label(issue)&&code.test(s.set_code))
+    rows.push([c.name,s.set_rarity,1,s.set_code,{id:c.id}]);
+  }else{
+   const set=products.filter(p=>p.market==='TCG'&&label(p.name)===label(issue)&&p.rows.some(r=>code.test(r[3])));
+   if(set.length!==1)continue;
+   rows=set[0].rows;
+  }
+  if(rows.length!==total||new Set(rows.map(r=>r[3])).size!==total||
+   rows.some(([n,g,,serial,meta])=>!n||!g||!meta?.id||!code.test(serial)))continue;
+  const left=Map.groupBy(rows,r=>printingName(r[0])),right=Map.groupBy(eu,r=>printingName(r.name));
+  if([...left].some(([name,a])=>a.length!==right.get(name)?.length))continue;
+  for(const [name,a] of left){
+   const b=right.get(name),observations=b.map(x=>prices.get(x.idProduct)).map(x=>[x?.avg30,x?.avg7,x?.avg].find(positive));
+   if(observations.some(v=>!v))continue;
+   const key=r=>printId('TCG',r[4].id,r[3],expansion===1379&&r[1]==='Duel Terminal Parallel Short Print Rare'?
+    'Duel Terminal Rare Parallel Rare':r[1]);
+   if(a.length===1)direct.set(key(a[0]),[observations[0],b[0].idProduct,expansion]);
+   else if(expansion===1651&&a.length===2&&new Set(a.map(r=>r[4].id+'|'+grade(r[1]))).size===1)
+    for(const row of a)paired.set(key(row),[Math.sqrt(observations[0]*observations[1]),b.length]);
+  }
+ }
+ // Where the guide has an asking price but no averages, calibrate that
+ // low offer on observed offers for this exact demo series, in EUR.
+ const deck=byId.get(6990)||[],sample=[],offers=[];
+ if(deck.length===115)for(const [n,list] of Map.groupBy(deck,x=>printingName(x.name))){
+  if(list.length!==1||!n)continue;
+  const id=list[0].idProduct,x=prices.get(id);
+  if(!positive(x?.low))continue;
+  const sale=[x.avg30,x.avg7,x.avg].find(positive);
+  if(sale)sample.push(sale/x.low);
+  else offers.push([n,x.low,id]);
+ }
+ if(sample.length>=8){
+  sample.sort((a,b)=>a-b);
+  const ratio=Math.max(.5,Math.min(1.5,Math.sqrt(sample[(sample.length-1)>>1]*sample[sample.length>>1])));
+  for(const [n,amount,id] of offers)demos['26DE|common|'+n]=[amount*ratio,id,sample.length];
+ }
+ return {direct,paired,demos};
+}

@@ -21,6 +21,54 @@ export function guides(fx={}){
  add(unit,unitId('TCG','Maze of Machines','pack'),'msrp','USD',4.49,4.49);
  add(unit,unitId('TCG','Samurai Assault','bundle'),'sealed-us','USD',65,110);
 
+ // Historical sales, launch price and asking-price ranges for the exact
+ // package, used only while a liquid market guide is missing.
+ const kit=(name,type,a,b,currency='USD')=>add(unit,unitId('TCG',name,type),'kits',currency,a,b);
+ kit("Yu-Gi-Oh! GX Ultimate Beginner's Pack",'bundle',3500,3720);
+ kit('Light and Darkness Power Pack','bundle',275,375);
+ kit('Duelist Pack Collection Tin 2007','bundle',74,119.99);
+ kit('Duelist Pack Collection Tin 2008','bundle',99.98,124.86,'EUR');
+ kit('Starter Deck 2006: Special Edition','deck',149.99,197.97);
+ kit('Ultimate Edition 2','bundle',92,206.99);
+ kit('Speed Duel Demo Deck 2020','deck',20,40);
+ // The first HERO collection supplies the lower analogue. The upper
+ // scenario is the lowest corroborated US dealer ask on the second.
+ kit('Yu-Gi-Oh! Elemental Hero Collection 2','bundle',700*(fx.USD||1.0695),2800);
+ sealed('Structure Deck: Deluxe Set','deck','kits-jp',50000,184000);
+ sealed('Structure Deck: Deluxe Set Volume 2','deck','kits-jp',54800,55555);
+ for(const name of ['Decisive Strike Cyber Dragon','Eldlich the Conqueror','Evil★Twin the Kaito Pair','Exosister','Rescue-ACE'])
+  sealed('Tactical-Try Deck: '+name,'deck','kits-jp',name.startsWith('Evil')?690:1100,1100);
+ sealed('Premium Pack 6 (retail, 2004)','pack','kits-jp',1499,2330);
+ sealed('Premium Pack 11','pack','kits-jp',930,2000);
+ sealed('Premium Pack 16','pack','kits-jp',1580,1580);
+
+ // First-generation Asian-English releases predate the AE suffix.
+ // Their collector numbers resemble the American numbers, but are
+ // separate OCG inventory. Do not extend these masks to Korean reissues.
+ for(const [name,lo,hi] of [
+  ['Legend of Blue Eyes White Dragon',100,110],['Metal Raiders',32.5,119],['Spell Ruler',37,108],
+  ["Pharaoh's Servant",79,250],['Ancient Sanctuary',60,90],['Invasion of Chaos',80,447],
+  ...['Labyrinth of Nightmare','Legacy of Darkness','Pharaonic Guardian',"Magician's Force",'Dark Crisis'].map(n=>[n,33,119])
+ ])add(unit,unitId('OCG',name,'pack')+'|edition:ae','ae-first','USD',lo,hi);
+ const classic=(key,g,lo,hi,peer=false)=>numbered('OCG',key,g,peer?'ae-holo':'ae-first','USD',lo,hi);
+ for(const [code,lo,hi] of [
+  ['LOB-001',360,606],['LOB-005',102,158],['LOB-006',72,119],['LOB-070',196,300],
+  ['LOB-118',60,94],['LOB-120',45,92],['LOB-121',45,92],['LOB-122',45,105],
+  ['LOB-123',45,105],['LOB-124',90,150],['MRD-003',85,150],['MRD-018',64,158],
+  ['MRD-060',34,64],['MRD-065',65,80]
+ ])classic(code,ur,lo,hi);
+ for(const [code,lo,hi] of [
+  ['LOB-000',67,100],['LOB-125',80,105],['MRD-000',87,200],['MRD-143',57,80]
+ ])classic(code,sc,lo,hi);
+ for(const [prefix,list] of [
+  ['LOB',[3,7,52,53,58,59,62,66,101,108]],
+  ['MRD',[9,25,26,27,57,71,75,120,125,142]]
+ ])for(const i of list){
+  const pair=prefix==='LOB'&&({53:[39,50],58:[32,57],59:[25,44]})[i];
+  classic(prefix+'-'+String(i).padStart(3,'0'),sr,...(pair||[15,50]),!pair);
+ }
+ for(const i of [126,127,128,129,130,138])classic('MRD-'+i,ur,32,104,true);
+
  // Keep KRW anchors in source currency and encode EUR in the existing
  // signed schema. A missing optional FX quote uses the reviewed ECB fix.
  const won=fx.KRW>500&&fx.KRW<4000?fx.KRW:1427.52;
@@ -34,6 +82,13 @@ export function guides(fx={}){
  asian('ES02-AE043',pr,235,650);
  for(const [n,lo,hi] of [[10,14,26],[12,18,35],[14,14,31],[15,34,65],[17,9,20],[19,31,66],
   [42,37,71],[45,31,62],[47,50,104],[58,17,34]])asian('ES01-AE0'+n,qc,lo,hi);
+
+ // The 2024 Tokyo Dome admission gifts and the limited Thank You Pack.
+ jp('TD01-JP001',qc,'dome',14600,26000);
+ jp('TD02-JP001',qc,'dome',21400,39500);
+ us('TYP1-*','Common','thanks',4.5,10);
+ us('TYP1-*',sr,'thanks',10,55);
+ for(const n of [2,6,29])us('TYP1-EN'+String(n).padStart(3,'0'),sr,'thanks',32,65);
 
  // World championship awards. Restrict the family to the two numbered
  // prizes per year. Attendance gifts, handouts, replicas and reissues do

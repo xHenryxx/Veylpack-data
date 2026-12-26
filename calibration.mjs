@@ -113,6 +113,8 @@ export function calibrate(data,cards,products,singles,guide,fx){
   }
   if(positive(usd))adjusted[key]=[round(usd),ygo,cm,method,count];
  }
+ for(const [k,[eur,peers]] of data.paired||[])if(!prices[k]&&positive(eur))
+  adjusted[k]=[round(eur*fx.USD),null,round(eur),'checklist',peers];
  console.log('Set reference pairs',scale.map(([r,n])=>[round(r),n]));
  return {...data,adjusted};
 }
