@@ -1,6 +1,8 @@
 // GPL-3.0-only. Training uses the public snapshots only.
 import assert from 'node:assert/strict';
-import {amount,features,penalties,grade,label,title,printId,positive,demand,supply,
+import {refineFinishes} from './peers.mjs';
+import {guides} from './comparables.mjs';
+import {amount,collectible,sealedGuide,features,penalties,grade,label,title,printId,looseId,qualifiedId,displayPiece,positive,demand,supply,
  vintage,predict,shopPrice,trophy,paidOffer,cardGems,gemEUR,productType,referenceUnit,unitId} from './valuation.mjs';
 const round=n=>Math.round(n*1e4)/1e4;
 const median=a=>{
@@ -40,7 +42,7 @@ export function catalogRows(cards,products,year){
   for(const [name,rarity,,code,info] of p.rows){
    const id=info?.id||label(name),g=grade(rarity);
    const key=code&&printId(p.market,id,code,g);
-   const row={region:p.market,id,g,set,year:y,key};
+   const row={region:p.market,id,name,code,g,set,year:y,key:key||looseId(p.market,g,set,name)};
    rows.push(row);
    if(p.market==='MD')continue;
    if(key)push(byCode,key,row);
@@ -54,7 +56,7 @@ export function catalogRows(cards,products,year){
    if(codes.has(key))continue;
    const source=byCode.get(key);
    const matched=source?.find(r=>r.set===set)||source?.[0];
-   const row={region:'TCG',id:c.id,g:grade(s.set_rarity),set,year:years['TCG|'+set]||matched?.year,key};
+   const row={region:'TCG',id:c.id,name:c.name,code:s.set_code,g:grade(s.set_rarity),set,year:years['TCG|'+set]||matched?.year,key};
    codes.set(key,row);
    if(!matched)rows.push(row);
    if(!inventory.has(c.id))inventory.set(c.id,new Set());
@@ -135,7 +137,7 @@ export function train(data,catalog,csv,fx,year,exclude=()=>false){
  }
  assert(samples.length>0&&positive(fx.USD)&&positive(fx.JPY));
  for(const [k,list] of awards)if(list.length>=3)prizes[k]=[round(median(list)),list.length];
- return {schema:1,prizes,year,volume:catalog.volume,usd:fx.USD,jpy:fx.JPY,gem:gemEUR,training:samples.length,beta:fit(samples),
+ return {schema:1,prizes,guides:guides(),year,volume:catalog.volume,usd:fx.USD,jpy:fx.JPY,gem:gemEUR,training:samples.length,beta:fit(samples),
   ...unitStats(data.units,catalog.years,fx,year),...editions(data.prices,csv,catalog.codes,year)};
 }
 
@@ -144,14 +146,18 @@ export function train(data,catalog,csv,fx,year,exclude=()=>false){
 export function valueCatalog(data,catalog,model,products){
  const values={'@model':model,...data.refs};
  const count={},issueValues=new Map();
+ const individual=(region,code,set)=>!code&&region==='TCG'&&displayPiece(set)?
+  amount([data.units['usd|'+unitId(region,set,'bundle')],data.units[unitId(region,set,'bundle')]],model.usd):null;
+ const comparable=r=>individual(r.region,r.code,r.set)||collectible(model,r.region,r.code,r.g,r.set,r.name,catalog.levels[r.id])?.eur;
  for(const [id,p] of Object.entries(catalog.levels))values['c|'+id]=p;
  for(const [key,y] of Object.entries(catalog.years))values['y|'+key]=y;
- for(const [key,v] of Object.entries(data.adjusted||{}))values['b|'+key]=v;
+ const adjustments={...refineFinishes(data,catalog,model),...data.adjusted};
+ for(const [key,v] of Object.entries(adjustments))values['b|'+key]=v;
  for(const [key,n] of Object.entries(data.hints))values['h|'+key]=round(n);
  for(const [key,r] of catalog.codes){
   if(data.prices[key])continue;
   const {region,id,g,set,year}=r;
-  const prediction=data.adjusted?.[key]?.[0]/model.usd||predict(model,region,id,g,set,year,catalog.levels[id],key.split('|')[region==='TCG'?1:2]);
+  const prediction=comparable(r)||data.hints[key]/model.usd||adjustments[key]?.[0]/model.usd||predict(model,region,id,g,set,year,catalog.levels[id],key.split('|')[region==='TCG'?1:2]);
   assert(positive(prediction),'Invalid print estimate');
   values['e|'+key]=Math.max(.01,round(prediction));
  }
@@ -160,9 +166,9 @@ export function valueCatalog(data,catalog,model,products){
   values['m|'+g+'|'+f]=round(cardGems(g,f));
  }
  for(const r of catalog.rows){
-  const digit=r.region==='MD',direct=!digit&&data.prices[r.key];
+  const digit=r.region==='MD',direct=!digit&&(data.prices[qualifiedId(r.key,r.set,r.name)]||data.prices[r.key]);
   const n=digit?cardGems(r.g)*model.gem:direct?amount(direct,model.usd):
-    values['e|'+r.key]||predict(model,r.region,r.id,r.g,r.set,r.year,catalog.levels[r.id]);
+    values['e|'+r.key]||comparable(r)||predict(model,r.region,r.id,r.g,r.set,r.year,catalog.levels[r.id]);
   assert(positive(n),'Unvalued print '+r.key);
   if(!digit&&r.id)push(issueValues,r.region+'|'+r.id,n);
   const k=r.region+(digit?' acquisition':direct?' observed':' estimated');
@@ -188,12 +194,12 @@ export function valueCatalog(data,catalog,model,products){
    const full=p.distribution==='preconstructed'||type==='deck'||type==='prize'||type==='promo'&&p.rows.length<=3;
    let contents=0,size=0;
    for(const [raw,g,n,code,info] of p.rows){
-    const id=info?.id||label(raw),k=code&&printId(region,id,code,g);
-    const eur=amount(data.prices[k],model.usd)||values['e|'+k]||predict(model,region,id,grade(g),label(p.name),p.date,catalog.levels[id]);
+    const id=info?.id||label(raw),k=code?printId(region,id,code,g):looseId(region,g,p.name,raw);
+    const eur=amount(data.prices[qualifiedId(k,p.name,raw)]||data.prices[k],model.usd)||values['e|'+k]||individual(region,code,p.name)||collectible(model,region,code,g,p.name,raw,catalog.levels[id])?.eur||predict(model,region,id,grade(g),label(p.name),p.date,catalog.levels[id]);
     contents+=eur*(n||1);size+=(n||1);
    }
    if(!full&&size)contents=contents/size*Math.min(size,region==='TCG'?9:5);
-   const est=referenceUnit(model,region,type,p.date,full?size:0,contents);
+   const est=sealedGuide(model,region,p.name,type)||sealedGuide(model,region,p.name,'bundle')||referenceUnit(model,region,type,p.date,full?size:0,contents);
    assert(positive(est.eur),'Unvalued product '+p.ref);
    values['p|'+p.ref]=Math.max(.01,round(est.eur));
   }

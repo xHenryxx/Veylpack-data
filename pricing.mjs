@@ -1,5 +1,7 @@
 // GPL-3.0-only. Observations require an identified printing, not a card-wide low.
-import {norm,label,grade,title,version,printId,unitId,positive} from './valuation.mjs';
+import {norm,label,grade,title,version,printId,unitId,displayPiece,retro,positive} from './valuation.mjs';
+import {canonicalIssue,additionalIssues,separateIssues} from './issues.mjs';
+import {finishGroups} from './peers.mjs';
 export {norm};
 const valid=x=>positive(+x);
 const unique=(m,k,v)=>m.set(k,m.has(k)?null:v);
@@ -9,9 +11,13 @@ const east=/\s*\((?:ocg|japanese)\)/gi;
 const imported=/\b(?:korean|chinese|asian english|asian-english|japanese|ocg)\b/i;
 function sealedOffer(row){
  if(row.code||row.rarity)return;
+ if(row.label==='Retro Pack Box (4-Pack)'&&row.group==='Retro Pack (2020 Date Reprint)')
+  return unitId('TCG','Retro Pack — Box (NA, 2024)','bundle');
+ if(row.label==='Retro Pack 2 (2020 Date Reprint) 4-Pack Box'&&row.group==='Retro Pack 2 (2020 Date Reprint)')
+  return unitId('TCG','Retro Pack 2 — Box (NA, 2025)','bundle');
  const name=row.label.replace(/\s*\[(1st Edition|Unlimited Edition)\]$/i,'');
  if(lot.test(name)||imported.test(name)||/display/i.test(name))return;
- const kind=/booster pack$/i.test(name)?'pack':/booster box$/i.test(name)?'box':
+ const kind=displayPiece(name)?'bundle':/booster pack$/i.test(name)?'pack':/booster box$/i.test(name)?'box':
  /(?:starter|structure) deck/i.test(name)?'deck':/special edition|tin$|legendary decks|collector.s box/i.test(name)?'bundle':null;
  if(kind)return unitId('TCG',name,kind)+(name===row.label?'':'|edition:'+version(row.label.slice(name.length).trim().slice(1,-1)));
 }
@@ -32,6 +38,9 @@ export function matches(cards,singles,sealed,guide,csv,products=[]){
  for(const x of sealed){
   const kind=({6:'pack',42:'box',28:'deck',36:'deck',31:'bundle',34:'bundle',37:'bundle'})[x.idCategory];
   if(!kind||lot.test(x.name))continue;
+  if(x.idCategory===42&&x.name==='Retro Pack (2024 Reprint) Mini Box (4x Booster)'){
+   unique(cmProducts,unitId('TCG','Retro Pack — Box (NA, 2024)','bundle'),[offers.get(x.idProduct),x.idProduct]);continue;
+  }
   const name=x.name.replace(east,'');
   if(imported.test(name))continue;
   const region=name!==x.name?'OCG':'TCG';
@@ -43,18 +52,25 @@ export function matches(cards,singles,sealed,guide,csv,products=[]){
  // The public singles file does not identify a finish. Require uniqueness
  // on BOTH sides of the expansion/name join, including unpriced duplicates.
  for(const x of singles)unique(cm,x.idExpansion+'|'+label(x.name),[offers.get(x.idProduct),x.idProduct]);
- for(const x of csv){
+ const canonical=csv.map(canonicalIssue);
+ for(const x of canonical){
   if(x.code&&x.rarity)append(us,norm(x.code)+'|'+grade(x.rarity),x);
   else{
    const key=sealedOffer(x);
    if(key)unique(usProducts,key,[preferred(x.prices)?.[1],x.id]);
   }
  }
+ const typed=k=>{
+  const [name,kind]=k.split('|');
+  const r=retro(name);
+  if(r&&k===name+'|'+kind&&['pack','box'].includes(kind))return r.name+'|'+kind+'|edition:'+r.year;
+  return k;
+ };
  for(const [k,v] of cmProducts)if(valid(v?.[0])){
-  units[k]=+v[0];refs['u|'+k]='CM:'+v[1];
+  for(const key of new Set([k,typed(k)])){units[key]=+v[0];refs['u|'+key]='CM:'+v[1]}
  }
  for(const [k,v] of usProducts)if(valid(v?.[0])){
-  units['usd|'+k]=+v[0];refs['u|usd|'+k]='CSV:'+v[1];
+  for(const key of new Set([k,typed(k)])){units['usd|'+key]=+v[0];refs['u|usd|'+key]='CSV:'+v[1]}
   const [base,edition]=k.split('|edition:');
   if(edition&&!usProducts.has(base)&&(edition==='unlimited'||!usProducts.has(base+'|edition:unlimited'))){
    units['usd|'+base]=+v[0];refs['u|usd|'+base]='CSV:'+v[1];
@@ -62,6 +78,7 @@ export function matches(cards,singles,sealed,guide,csv,products=[]){
  }
  const out=new Map(),seen=new Set(),counts=new Map(),names=new Map(),candidateKeys=new Map();
  const add=(k,p,s)=>{if(p.some(valid))unique(out,k,[p,s])};
+ separateIssues(csv,products,add,hints);
  for(const p of products){
   if(!['TCG','OCG'].includes(p.market))continue;
   for(const [name,g,,code,info] of p.rows){
@@ -86,9 +103,18 @@ export function matches(cards,singles,sealed,guide,csv,products=[]){
   seen.add(key);
   const variants=(candidateKeys.get(key)?.size||0)>1;
   const possible=region==='TCG'?us.get(norm(code)+'|'+grade(g))||[]:[];
+  if(!possible.length&&region==='TCG'&&/^(super )?short print$/.test(grade(g))){
+   // The non-foil treatment is the same. Keep a generic market listing
+   // as a comparison only. The source does not attest print frequency.
+   const peers=us.get(norm(code)+'|common')||[];
+   if(peers.length===1&&plain(peers[0])===name){
+    const v=preferred(peers[0].prices)?.[1];
+    if(valid(v))hints[key]=+v;
+   }
+  }
   // Every disambiguator must survive the join. Keep any unlabeled
   // comparable for the estimator only, including alternate artwork.
-  if(variants||possible.length>1||possible.length&&plain(possible[0])!==name){
+  if(variants||region==='TCG'&&/^(?:RP0[12]-|(?:LOB|MRD|SRL|PSV|IOC|DCR)-EN)/i.test(code)||possible.length>1||possible.length&&plain(possible[0])!==name){
    ambiguous++;
    const values=[];
    for(const x of possible){
@@ -128,7 +154,8 @@ export function matches(cards,singles,sealed,guide,csv,products=[]){
  for(const p of products)if(p.market!=='MD'){
   for(const [name,g,,code,info] of p.rows)lookup(p.market,info?.id,name,p.name,code,g,null,true,p.region);
  }
+ additionalIssues(cards,canonical,add,us,hints,seen);
  for(const [k,a] of out)if(a){prices[k]=a[0];refs['q|'+k]=a[1]}
  console.log('Market audit',{direct,ambiguous,exceptional,ocg});
- return {prices,units,refs,hints};
+ return {prices,units,refs,hints,finishes:finishGroups(products,singles,exp,offers)};
 }

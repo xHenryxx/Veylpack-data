@@ -10,7 +10,13 @@ Reviewed 26 December 2026. Amounts in this project describe collectables or hypo
 * [YGOJSON](https://github.com/iconmaster5326/YGOJSON) supplies set composition, regional codes, artwork associations, availability dates and reprint counts. The number of distinct releases measures availability indirectly. Page views approximate demand. Neither proxy measures manufactured quantities or sales.
 * [ECB](https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml) rates convert USD and JPY to EUR. An identified quote in each currency receives equal weight after conversion.
 
+### Japanese listings without the finish
+
+For two to five Japanese treatments of one card we require an unambiguous expansion, the same collector number, identity and artwork, distinct known finishes and exactly as many distinct listing identifiers as treatments. A complete group supplies a price distribution. We compare price ranks with broad rarity tiers and shrink neighbouring Secret and Ultimate or premium finishes towards their geometric centre. The model also supplies a bounded adjustment. With incomplete prices we avoid rank matching, calibrate by finish, period and set from complete groups, then apply a small bounded adjustment for the group. These are stored as estimates with the group size and central reference. Market identifiers, input order and position in the checklist do not imply a finish. Estimates are never fed back as direct prices.
+
 ## Physical references
+
+See [the evidence for exceptional issues](EVIDENCE.md) for the dated comparison ranges for awards, special finishes, promotional gifts and early Japanese sealed releases. These stay estimates until a matching market price becomes available.
 
 For sparse cohorts we use public examples from Konami. The reference TCG pack has [nine cards at USD 4.49](https://www.yugioh-card.com/en/products/suda/) and the [Structure Deck costs USD 11.99](https://www.yugioh-card.com/en/products/sdck/). Japanese reference packs span [JPY 165](https://www.yugioh-card.com/japan/products/dp25/), [JPY 176](https://www.yugioh-card.com/japan/products/agov/) and [JPY 198](https://www.yugioh-card.com/japan/products/cori/). The reference [Japanese deck costs JPY 1,320](https://www.yugioh-card.com/japan/products/sd42/). These amounts anchor comparable products when current prices are unavailable.
 

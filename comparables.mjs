@@ -1,0 +1,289 @@
+// GPL-3.0-only. Editorial comparison ranges for scarce awards and collectibles.
+// The endpoints are rounded scenarios in the given currency, not bid / ask,
+// confidence intervals or executable quotes. See EVIDENCE.md for each group.
+import {label,grade,unitId} from './valuation.mjs';
+export function guides(){
+ const items={},unit={},asOf='2026-12-26';
+ const add=(db,key,source,currency,lo,hi)=>{
+  if(db[key]||!Number.isFinite(lo)||!Number.isFinite(hi)||lo<=0||hi<lo)throw Error('Invalid comparison '+key);
+  db[key]=[lo,hi,currency,source];
+ };
+ const numbered=(country,code,g,ref,currency,lo,hi)=>add(items,country+'|'+code+'|'+grade(g),ref,currency,lo,hi);
+ const jp=(key,g,ref,a,b)=>numbered('OCG',key,g,ref,'JPY',a,b);
+ const us=(key,g,ref,a,b)=>numbered('TCG',key,g,ref,'USD',a,b);
+ const loose=(set,name,g,ref,a,b)=>add(items,'OCG|'+label(set)+'|'+label(name)+'|'+grade(g),ref,'JPY',a,b);
+ const sealed=(set,type,ref,a,b)=>add(unit,unitId('OCG',set,type),ref,'JPY',a,b);
+ const ur='Ultra Rare',sr='Super Rare',sc='Secret Rare',es='Extra Secret Rare',pr='Prismatic Secret Rare',qc='Quarter Century Secret Rare';
+
+ // World championship awards. Restrict the family to the two numbered
+ // prizes per year. Attendance gifts, handouts, replicas and reissues do
+ // not share the winner's valuation.
+ for(let y=2004;y<=2026;y++){
+  if(y>=2020&&y<=2022)continue;
+  const prefix=y<=2005?'WCS-EN'+y%10+'0':y<=2009?'WCPS-EN'+y%10+'0':y+'-EN00';
+  const g=y<2015?ur:es;
+  const [lo,hi]=y<=2009?[4700,14500]:y<=2011?[6000,15000]:y===2012?[10500,16500]:
+    y===2013?[4700,8000]:y<=2016?[5700,14800]:[4300,11200];
+  // The winners' circle and the group placing second to fourth are
+  // separate cohorts. Use a smaller spread for old runner-up only events.
+  const scarcity=y===2012||y>=2017?Math.sqrt(3):1.4;
+  us(prefix+'1',g,'world',Math.round(lo*scarcity),Math.round(hi*scarcity));
+  us(prefix+'2',g,'world',lo,hi);
+ }
+ for(const y of [2020,2021,2022])us(y+'-EN001',es,'kc',5200,17500);
+ us('YCSW-EN002',ur,'ycs',1600,4200);
+ us('YCSW-EN004',ur,'ycs',3800,9000);
+ us('YCSW-EN009',ur,'ycs',1250,2700);
+ us('25YC-EN001',sr,'ycs',200,450);
+ us('25YC-EN001',ur,'ycs',550,1150);
+ us('26YC-EN001',sr,'ycs',600,1800);
+ us('26YC-EN001',ur,'ycs',1150,3600);
+ us('26YC-EN002',ur,'ycs',80,240);
+ us('26YC-EN003',sr,'ycs',50,175);
+
+ // Asian English handouts, priced separately from original EN prizes.
+ const ae=[
+  ['WCS-AE503',2005,'Firewing Pegasus',150000,290000],
+  ['WCPS-AE603',2006,'Seiyaryu',25000,65000],
+  ['WCPS-AE703',2007,'Testament of the Arcane Lords',35000,86000],
+  ['WCPS-AE803',2008,'Chimaera, the Master of Beasts',30000,74000],
+  ['WCPS-AE903',2009,'Tyr, the Vanquishing Warlord',110000,220000],
+  ['2010-AE003',2010,"Aggiba, the Malevolent Sh'nn S'yo",110000,280000],
+  ['2011-AE003',2011,'Stardust Divinity',170000,350000]
+ ];
+ for(const [code,y,name,a,b] of ae){
+  jp(code,sr,'ae',a,b);
+  loose('Yu-Gi-Oh! World Championship '+y+' prize card — '+name+' (AE)',name,y===2005?sc:sr,'ae',a,b);
+ }
+ for(const [i,[a,b]] of [[1650000,7500000],[250000,900000],[150000,420000],[120000,380000],[350000,950000]].entries())
+  jp('T3-0'+(i+1),ur,'asia',a,b);
+ for(const code of ['T2-01','T2-02','T2-03'])jp(code,ur,'national',160000,850000);
+ for(const name of ['Super War-Lion','Zera the Mant (Normal)','Black Luster Soldier',"Fiend's Mirror (Normal)"]){
+  const first=name==='Black Luster Soldier';
+  loose('Yu-Gi-Oh! Duel Monsters National Tournament prize cards',name,ur,'national',first?2500000:750000,first?12500000:4300000);
+ }
+ for(const name of ['Blue-Eyes Ultimate Dragon','Meteor Black Dragon','Firewing Pegasus']){
+  const first=name==='Blue-Eyes Ultimate Dragon';
+  loose('Yu-Gi-Oh! Duel Monsters II: Dark Duel Stories Duelist Legend in Tokyo Dome prize cards',name,first?sc:ur,'national',first?650000:200000,first?3800000:970000);
+ }
+ jp('G3-11','Rare','g3',450000,800000);
+ jp('G3-11',sc,'g3',3100000,6600000);
+ jp('WCS-001',sr,'kanan',45000,100000);
+ loose('Yu-Gi-Oh! Duel Monsters National Tournament attendance card','Kanan the Swordmistress',ur,'kanan',2200000,3900000);
+ jp('2015-JPP01','Millennium Rare','ae',9000,15000);
+ jp('2015-JPP02','Millennium Rare','ae',6000,11000);
+
+ jp('23YA-JP001',qc,'cups',155000,240000);
+ jp('24YA-JP001',qc,'cups',36000,58000);
+ jp('24YA-JP002',qc,'cups',33000,56000);
+ jp('24YA-JP003',qc,'cups',30000,54000);
+ jp('24CC-AE001',qc,'cups',22000,55000);
+ jp('25YA-JP001',pr,'cups',12000,22000);
+ jp('25YA-JP002',pr,'cups',11500,23000);
+ jp('25YA-JP003',pr,'cups',15000,29000);
+ jp('25YA-JP004',pr,'cups',12000,24000);
+ jp('26YA-JP001',pr,'cups',9500,18000);
+ for(const locale of ['JP','AE','SC']){
+  jp('25YC-'+locale+'001',ur,'cups',9800,24000);
+  jp('25YC-'+locale+'001',sr,'cups',5200,12000);
+  jp('25YC-'+locale+'002',ur,'cups',2000,9800);
+ }
+ for(const [place,g,a,b] of [['1st',ur,9800,24000],['2nd',sr,5200,12000]])
+  loose('3x3 Japan Championship 2025 Finals — '+place+' place','Anotherverse Stratios',g,'cups',a,b);
+ jp('25OT-JAHK1',ur,'open',128000,220000);
+ jp('24OT-JASG1',ur,'open',130000,330000);
+ for(const [name,y,a,b] of [['Red-Eyes Black Dragon',2019,415000,680000],['Gaia The Fierce Knight',2023,315000,480000],
+   ['Gandora the Dragon of Destruction',2024,198000,390000],['Stardust Dragon',2024,180000,490000]]){
+  const place=name==='Stardust Dragon'?'China':'Japan';
+  loose('Yu-Gi-Oh! Championship Series '+place+' '+y+' prize card',name,ur,'metal',a,b);
+ }
+ // No-code collectibles: bind the issue and the face, never just the
+ // card's identity. This also separates the two metal "Common" editions.
+ const dragon='Blue-Eyes White Dragon';
+ const gold='"Blue-Eyes White Dragon" 20th Anniversary Gold Edition',silver=gold.replace('Gold','Silver');
+ for(const [name,a,b] of [[gold,3800000,5500000],[silver,1100000,1450000]]){
+  loose(name,dragon,'Common','metal',a,b);
+  sealed(name,'bundle','metal',a,b);
+ }
+ loose('"Dark Magician Girl" Special Card','Dark Magician Girl',ur,'metal',54000,89000);
+ loose('"Dark Magician" Special Card','Dark Magician',ur,'metal',26000,43000);
+ loose('Legendary "Black Luster Soldier" GET Campaign','Black Luster Soldier',ur,'campaign',235000,430000);
+ jp('25TH-JP001',ur,'campaign',28000,48000);
+ for(const [i,[a,b]] of [[155000,265000],[28000,51000],[35000,69000],[79000,130000]].entries())
+  jp('PSEC-JP00'+(i+1),pr,'campaign',a,b);
+ const blue=[[7200,14100],[13000,23500],[32000,64000],[38000,66000],[7200,12500],
+  [3900,7500],[14500,26000],[3600,7900],[5000,13500]];
+ for(const [i,[a,b]] of blue.entries())jp('SBPR-JP00'+(i+1),sc,'remote',a,b);
+ for(const [i,card] of ['United We Stand','Dian Keto the Cure Master'].entries())
+  loose('Remote Duel Twitter Campaign — '+card,card,'Secret blue','remote',...blue[i]);
+ // The two primary cards share most of the exhibition set's budget.
+ // Do not assign the entire set to every card or count its token twice.
+ for(const code of ['QCCP-JAS','QCUC-JP']){
+  for(const [i,share] of [['001',.42],['002',.42],['01',.08],['02',.08]])
+   jp(code+i,qc,'unity',Math.round(share*305000),Math.round(share*455000));
+ }
+ for(const [side,names] of [['Pride',['Maiden with Eyes of Blue','Dragon Spirit of White']],['Unity',['Magikuriboh','Dark Magician Girl the Dragon Knight']]]){
+  const set='Quarter Century Unity & Pride Campaign side:'+side;
+  for(const card of names)loose(set+' (JA)',card,qc,'unity',24400,36400);
+  for(const [g,share] of [[qc,.83],[ur,.17]])
+   loose(set+' (KR)','*',g,'unity',Math.round(share*152500),Math.round(share*455000));
+ }
+
+ const uscr='Ultra Secret Rare';
+ loose('V Jump Festa 1999 promotional card',dragon,sc,'first',3300000,6600000);
+ for(const set of ['Starter Box','Starter Box: Theatrical Release'])loose(set,dragon,ur,'first',148000,235000);
+ for(const n of ['Trial of Nightmare','The 13th Grave','Dark King of the Abyss','Turtle Tiger','Aqua Madoor'])
+  loose('Starter Box: Theatrical Release',n,'Common','first',45000,105000);
+ loose('Duel Monsters II Dark Duel Stories trial session','Aqua Madoor',uscr,'first',510000,830000);
+ loose('Official Guide Starter Book promotional card','Flame Swordsman',uscr,'first',1700,8000);
+ const dmg='Yu-Gi-Oh! Duel Monsters II: Dark Duel Stories promotional cards';
+ loose(dmg,'Perfectly Ultimate Great Moth',sc,'first',99000,290000);
+ loose(dmg,'Seiyaryu',sc,'first',180000,620000);
+ for(const [group,list] of [['A',['Trial of Nightmare','Kanan the Swordmistress','The 13th Grave']],['B',['Turtle Tiger','Celtic Guardian','Dark King of the Abyss']]]){
+  for(const name of list)for(const suffix of ['',' Set '+group]){
+   const premium=name==='Kanan the Swordmistress'||name==='Celtic Guardian';
+   loose('V Jump August 1999 Special Present'+suffix,name,uscr,'first',premium?765000:480000,premium?1650000:1090000);
+  }
+ }
+ jp('IGAS-JP000','10000 Secret Rare','collector',170000,280000);
+ jp('301-056','Ultimate Rare','collector',135000,360000);
+ jp('SM-51','Ultimate Rare','collector',142000,275000);
+ jp('TRC1-JP000','Ghost Rare','collector',31000,64000);
+
+ jp('2017-JPP01','Ghost Rare','attend',210000,520000);
+ jp('2017-JPP02',sc,'attend',18000,75000);
+ jp('2017-JPP03',ur,'attend',4500,22500);
+ jp('2018-JPP01','20th Secret Rare','attend',53000,118000);
+ jp('2018-JPP02','20th Secret Rare','attend',29000,64000);
+ jp('2019-JPP01','Millennium Secret Rare','attend',8100,25800);
+ jp('2019-JPP02','Millennium Secret Rare','attend',1800,6000);
+ jp('2023-JPP01',qc,'attend',40000,67000);
+ jp('2023-JPP02',qc,'attend',2900,6800);
+ jp('2026-JPP01',sc,'attend',4100,12900);
+ jp('2026-JPP02',sc,'attend',1900,7600);
+ jp('20TH-JPC85','20th Secret Rare','collector',39000,80000);
+ jp('20TH-JPC55','20th Secret Rare','collector',55000,118000);
+ jp('DMMD-JP001','20th Secret Rare','collector',21000,100000);
+ jp('LN-53','Ultimate Rare','collector',124000,305000);
+ jp('PH-52','Ultimate Rare','collector',90000,230000);
+ const parallel='Normal Parallel Rare';
+ jp('PC1-005',parallel,'ranking',16000,64000);
+ jp('PC1-001',parallel,'ranking',5000,25800);
+ jp('PC6-JP002',parallel,'ranking',4800,12100);
+ for(const prefix of ['PC1','PC2','PC3','PC4','PC5','PC6','PC7','PC8','PC09']){
+  const early=prefix==='PC1'||prefix==='PC2';
+  jp(prefix+'-*',parallel,'ranking',early?2200:1250,early?17100:9300);
+ }
+
+ // Display collectibles and game promos with no visible collector number.
+ const english=(set,name,g,ref,a,b)=>add(items,'TCG|'+label(set)+'|'+label(name)+'|'+grade(g),ref,'USD',a,b);
+ english('Stainless Steel Egyptian God Cards Sweepstakes','Black Luster Soldier',ur,'display',495,1090);
+ const dor='Yu-Gi-Oh! The Duelists of the Roses promotional cards (ES)';
+ english(dor,dragon,pr,'games',230,605);
+ english(dor,'Dark Magician',pr,'games',49,250);
+ english(dor,'Exodia the Forbidden One',pr,'games',49,136);
+ const tsc='Yu-Gi-Oh! The Sacred Cards promotional cards (ES)';
+ english(tsc,'Red-Eyes Black Metal Dragon',pr,'games',22,106);
+ english(tsc,"Harpie's Pet Dragon",pr,'games',15,38);
+ english(tsc,'Metalmorph',pr,'games',6,30);
+ english('Yu-Gi-Oh! The Sacred Cards promotional cards (EU EN/FR/DE/IT)','Graceful Dice',pr,'games',11,47);
+ loose('25th Anniversary Ultimate Kaiba Set',dragon,sc,'display',12000,21000);
+ jp('NYC1-JP001',qc,'display',13800,35500);
+ sealed('Yu-Gi-Oh! Card Game 25th Anniversary "Blue-Eyes White Dragon" Ukiyo-e Style Limited OCG Card with Framed Stamp Set','bundle','display',18000,45000);
+
+ // Event kits have a mat, sleeves and a promo. Price the whole item and
+ // the individual award separately. Do not apply a kit price to boosters.
+ const kits=[
+  ['@Ignister','19YJ-JPT01'],['Witchcrafter','19YJ-JPO01'],['Armillyre, the Starleader Dragon','19YJ-JPO02'],
+  ['Awakening of the Possessed','19YJ-JPT02'],["Magicians' Combination",'20YJ-JPN02'],
+  ['Red-Eyes','22YJ-JPY01'],['Exosister','22YJ-JPY02'],['Spright','22YJ-JPO01'],
+  ['Tearlaments','22YJ-JPO02',6500,18500],['Evil★Twin','23YJ-JPT02'],['Labrynth','23YJ-JPN02'],
+  ['Snake-Eye','23YJ-JPN01'],['Transcendosaurus','23YJ-JPT01'],['Centur-Ion','24YJ-JPO01'],
+  ['Diabellstar','24YJ-JPT02'],['Fiendsmith','24YJ-JPO02'],['Shining Sarcophagus','24YJ-JPT01'],
+  ['Dragon Ruler','25YJ-JPT01'],['Junk Warrior','25YJ-JPN01'],['Maliss','25YJ-JPT02',4000,12800],
+  ['Story of White','25YJ-JPN02'],['Galaxy-Eyes','26YJ-JPO01'],['I:P Masquerena & S:P Little Knight','26YJ-JPO02'],
+  ['Sky Striker Ace','SEDS-JP001',24500,37800],['Sky Striker Ace','20YJ-JPN01',15500,34800]
+ ];
+ for(const [name,code,low,high] of kits){
+  const suffix=code==='20YJ-JPN01'?' 2':'';
+  const priority=code==='SEDS-JP001'||parseInt(code)<23;
+  const lo=low||(priority?3000:2900),hi=high||(priority?13900:9500);
+  sealed(name+' Duel Set'+suffix,'bundle','event',lo,hi);
+  const a=code==='22YJ-JPO02'?[680,1450]:[Math.round(lo*.055),Math.round(hi*.23)];
+  jp(code,priority?sc:'Ultra Parallel Rare','event',...a);
+ }
+
+ // Accessories can carry most of the packaged value. Keep the product
+ // separate from the insert, with a specific comparison for art pieces.
+ for(const [name,a,b] of [
+  ['20th Anniversary Monster Art Box',28500,52000],
+  ['High-Resolution Artwork Series',82000,152000],
+  ['Artwork Series Hanging Scrolls',260000,640000],
+  ['Artwork Series Mini Hanging Scrolls: Egyptian Gods',24000,83000],
+  ['Complete File: Story of White',44000,69800],
+  ['Number Complete File -Piece of Memories-',21400,31500],
+  ['Millennium Box Gold Edition',6000,15500],
+  ['The Pot Collection',8500,20200],
+  ['25th Anniversary Ultimate Kaiba Set',32000,52000],
+  ['Academy Duel Disk Limited Edition',9800,38900],
+  ['Academy Duel Disk Special Set',23500,59900],
+  ['Academy Duel Disk Osiris Red (complete set)',21200,60000],
+  ['Duel Disk - Yusei Version DX 2010',12800,25000],
+  ['Duel Booster',6100,22000],
+  ['Duelist Card Protector Six Attribute Set',5400,14700],
+  ["Numbers' Binder",1450,6800],
+  ["Yugi's Uncut Card Sheet promotion",4300,19200]
+ ])sealed(name,'bundle','artefacts',a,b);
+ jp('YMAB-JP001','20th Secret Rare','artefacts',22100,39800);
+ for(const [i,n] of [74800,108000,108000,84000,64800,74800,108000,84000,178000,98000].entries())
+  jp('AW01-JP'+String(i+1).padStart(3,'0'),'Ultra purple','artefacts',Math.round(.59*n),Math.round(1.09*n));
+ for(let i=1;i<=3;i++){
+  jp('AW02-JP00'+i,pr,'artefacts',i===1?138000:109000,i===1?486000:362000);
+  jp('AW02-JPM0'+i,ur,'artefacts',7600,i===1?24800:21100);
+ }
+ for(const prefix of ['Duelist Card Protector EX: Bujintei Susanowo','Duelist Card Protector EX: Ghostrick',
+  'Duelist Card Protector EX: Master of HERO','Duelist Card Protector EX: Shadow of the Six Samurai - Shien',
+  'Duelist Card Protector: Fire Fist','Duelist Card Protector: The Virtuous Vestals','Duelist Storage Box: Fire Fist'])
+  sealed(prefix,'bundle','artefacts',820,3820);
+ for(const n of ['Duelist Card Playmat','Duelist Card Playmat - Memories of the Duel King','Duel Field: Fire Fist'])
+  sealed(n,'bundle','event',1750,5900);
+ for(const [n,a,b] of [
+  ['Duel Set World Championship 2026',8800,16700],['Deluxe Duel Set: Exosister',8100,15800],
+  ['20th Anniversary Duel Set (Obelisk the Tormentor)',7100,18600],
+  ['20th Anniversary Duel Set (Slifer the Sky Dragon)',7200,19200],
+  ['Quarter Century Duel Set "The Winged Dragon of Ra"',5200,14400],
+  ['Quarter Century Duel Set "Black Luster Soldier - Envoy of the Beginning"',5500,14900],
+  ['Yu-Gi-Oh! The Dark Side of Dimensions Duel Set',3600,13700]
+ ])sealed(n,'bundle','event',a,b);
+ for(const number of ['001','002']){
+  jp('20DS-JP'+number,'20th Secret Rare','event',4400,8500);
+  jp('25DS-JP'+number,qc,'event',2900,6200);
+ }
+ jp('DDS1-JP001',pr,'event',1400,5400);
+ jp('2026-JPD01',ur,'event',1250,4900);
+ jp('2026-JPD02',ur,'event',1760,6800);
+ for(const n of ['DoomZ','K9','Magician of Black Magic & Magician\'s Apprentice','Swordsoul','Zoodiac',
+  'Sky Striker Ace Special','Yami Yugi & Dark Magician & Dark Magician Girl','Charmer'])
+  sealed(n+' Duel Set','bundle','event',3000,11900);
+ for(const code of ['25YC-AET01','25YC-AET02','25YC-SCG03','24YC-SCG01','24YC-SCG02','24YC-SCG03','25YC-SCG02'])
+  jp(code,'Ultra Parallel Rare','event',230,2260);
+
+ // Sealed Japanese comparisons are used only for the specified edition.
+ // Localized or international packs are priced independently.
+ sealed('Starter Box','deck','sealed',255000,390000);
+ sealed('Starter Box: Theatrical Release','deck','sealed',340000,740000);
+ sealed('Premium Pack (Japanese)','pack','sealed',8700,17200);
+ sealed('Premium Pack 2 (Japanese)','pack','sealed',5800,16200);
+ for(const set of ['Magic Ruler (Japanese)',"Pharaoh's Servant (Japanese)",'Curse of Anubis (Japanese)',
+  'Thousand Eyes Bible','Labyrinth of Nightmare','Struggle of Chaos','Mythological Age','Pharaonic Guardian',
+  'Revival of Black Demons Dragon','Metal Raiders (Japanese)','Phantom God','The New Ruler','Advent of Union',
+  'Champion of Black Magic','Power of the Guardian','Threat of the Dark Demon World','Controller of Chaos']){
+  sealed(set,'pack','sealed',1450,4950);
+  sealed(set,'box','sealed',54000,188000);
+ }
+ for(const name of ['Spell of Mask','Legend of Blue Eyes White Dragon (Japanese)']){
+  sealed(name,'pack','sealed',6900,15500);
+  sealed(name,'box','sealed',250000,855000);
+ }
+ return {items,unit,asOf};
+}

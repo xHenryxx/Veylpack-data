@@ -8,7 +8,32 @@ export const grade=s=>label(s).replace(/^starfoil$/,'starfoil rare').replace(/^c
  .replace(/^(ultra|secret|rare) (red|blue|purple|green) rare$/,'$1 $2');
 export const title=s=>label(s).replace(/\s*-?\s*booster (?:pack|box)$/,'').replace(/ booster$| box set$/,'');
 export const version=s=>norm(s).replace(/ edition$/,'').replace(/^first$/,'1st');
-export const printId=(region,id,code,g)=>(region==='OCG'?'ocg|':'')+[id,String(code||'').trim().toUpperCase(),grade(g)].join('|');
+export const numberOf=code=>String(code||'').normalize('NFKC').replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,'').trim().toUpperCase();
+export const printId=(region,id,code,g)=>(region==='OCG'?'ocg|':'')+[id,numberOf(code),grade(g)].join('|');
+// Numbers are absent on some collectibles. A set-specific key prevents
+// those issues from inheriting the base card's ordinary reference price.
+export const looseId=(region,g,set,name)=>printId(region,'loose','~',g)+'|'+label(set)+'|'+label(name);
+export function displayPiece(name){
+ return /^(masterpiece series: platinum (blue-eyes white dragon|dark magician)|stainless steel card: dark magician girl)$/.test(label(name));
+}
+// RP01 and RP02 kept the original collector numbers. The 2020 copyright
+// line identifies the later 2024/25 issues, not a 2020 product release.
+export function retro(set,edition){
+ const m=label(set).match(/^retro pack( 2)?(?: - (?:minibox(?: \/ blister)?|box) \([^)]*\b(2008|2009|2024|2025)\)| \((20(?:24|25)) reprint\)| \(2020 date reprint\))?$/);
+ if(!m)return;
+ const name='retro pack'+(m[1]||''),early=m[1]?'2009':'2008',late=m[1]?'2025':'2024';
+ const year=edition==='ristampa'?late:edition==='originale'?early:edition||m[2]||m[3]||(/2020 date/i.test(set)?late:early);
+ if(year!==early&&year!==late)return;
+ return {year,listing:name+(year===late?' (2020 date reprint)':''),name};
+}
+export function qualifiedId(key,set,name,edition=''){
+ const match=key.startsWith('ocg|')?null:retro(set,edition);
+ let issue=match?.listing||label(set);
+ if(/^\d+\|(?:LOB|MRD|SRL|PSV|IOC|DCR)-EN\d+\|/.test(key)&&
+    /^(legend of blue eyes white dragon|metal raiders|spell ruler|pharaoh's servant|invasion of chaos|dark crisis)$/.test(issue))
+  issue+=' (worldwide english)';
+ return key+'|'+issue+'|'+label(name);
+}
 export const unitId=(region,name,kind)=>(region==='OCG'?'ocg|':'')+title(name)+'|'+kind;
 export function amount(pair,rate,unit='EUR'){
  if(!Array.isArray(pair))return null;
@@ -17,6 +42,37 @@ export function amount(pair,rate,unit='EUR'){
  const other=positive(rate)&&positive(b)?(unit==='USD'?b*rate:b/rate):null;
  if(positive(a))return positive(other)?(a+other)/2:a;
  return positive(other)?other:null;
+}
+function comparison(a,model,key,weight=1){
+ if(!a)return;
+ const [lo,hi,unit,source]=a;
+ const fx=unit==='USD'?model.usd:model.jpy;
+ if(!positive(lo)||!positive(hi)||!positive(fx)||hi<lo)return;
+ return {kind:'estimate',method:'comparison',reference:key,source,eur:Math.sqrt(lo*hi)*weight/fx,band:a.slice(0,3)};
+}
+export function collectible(model,region,code,g,set,name,profile){
+ const list=model.guides?.items;
+ if(!list||!g||region==='MD')return;
+ const full=numberOf(code);
+ const setName=region+'|'+label(set)+'|';
+ const key=(full?region+'|'+full:setName+label(name))+'|'+grade(g);
+ if(list[key])return comparison(list[key],model,key);
+ if(!full){
+  const k=setName+'*|'+grade(g);
+  return comparison(list[k],model,k);
+ }
+ // A specified family is weaker than a matched issue. Adjust the centre
+ // within its interval using the card's public interest score.
+ const series=region+'|'+full.split('-')[0]+'-*|'+grade(g);
+ const a=list[series];
+ if(a){
+  const d=profile?.[0],w=Number.isFinite(d)?clamp((d-8)/18,-.34,.34):0;
+  return comparison(a,model,series,(a[1]/a[0])**w);
+ }
+}
+export function sealedGuide(model,region,name,kind){
+ const k=unitId(region,name,kind);
+ return comparison(model.guides?.unit?.[k],model,k);
 }
 export function family(g){
  if(/10000|starlight|20th|pharaoh|grand master/.test(g))return 'chase';
@@ -36,6 +92,7 @@ export function vintage(year,now){
 }
 export function productType(name){
  if(/(?:prize card|world championship.*prize|shonen jump championship|ycs prize|championship series.*prize)/i.test(name))return 'prize';
+ if(displayPiece(name)||/\bduel set(?: 2)?$|with framed stamp set$/i.test(name))return 'bundle';
  if(/deck|starter|structure/i.test(name))return 'deck';
  if(/tin\b|box set|legendary collection|special edition|collector.s box/i.test(name))return 'bundle';
  if(/promo|jump|magazine|book|preview|tournament|sneak peek|lost art|league pack|pack vol\./i.test(name))return 'promo';
