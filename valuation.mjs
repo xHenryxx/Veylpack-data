@@ -114,11 +114,67 @@ export function japaneseTitle(name){
  if(n==="structure deck: warrior's strike")return "structure deck: warriors' strike";
  return n;
 }
+// Equivalences depend on unit and region. Names that only differ by
+// language, pack size, artwork or distribution remain separate.
+const usPackNames=new Map([
+ ['yu-gi-oh! the movie promo set','movie pack'],
+ ['yu-gi-oh! world superstars','world superstars'],
+ ['tournament pack: 1st season','tournament pack 1'],
+ ['tournament pack: 2nd season','tournament pack 2'],
+ ['tournament pack: 3rd season','tournament pack 3'],
+ ['turbo pack: booster one','turbo pack'],
+ ['war of the giants: round 2','battle pack 2: war of the giants - round 2'],
+ ['yu-gi-oh! 3d bonds beyond time movie pack','3d bonds beyond time movie pack'],
+ ['yu-gi-oh! the dark side of dimensions movie pack','the dark side of dimensions movie pack'],
+ ["mcdonald's promotional cards","mcdonald's promo pack 1"],
+ ["mcdonald's promotional cards 2","mcdonald's promo pack 2"],
+ ["mcdonald's promo series 2","mcdonald's promo pack 2"],
+ ["legendary collection 4 - mega-pack","legendary collection 4: mega pack"]
+]);
+const usBoxNames=new Map([
+ ['premium gold: infinite gold mini-box set','premium gold: infinite gold - box (en, es, pt)'],
+ ['duelist pack: special edition','duelist pack 1&2: special edition'],
+ ['ghosts from the past','ghosts from the past box'],
+ ['ghosts from the past: the 2nd haunting','ghosts from the past: the 2nd haunting box'],
+ ['ghosts from the past: the 2nd haunting mini box','ghosts from the past: the 2nd haunting box'],
+ ['magnificent maestros','magnificent maestros tuckbox'],
+ ['magnificent maestros box','magnificent maestros tuckbox'],
+ ['magnificent monsters','magnificent monsters box'],
+ ['magnificent mavens','magnificent mavens box'],
+ ['speed duel gx: midterm paradox','speed duel gx: midterm paradox mini box'],
+ ['yu-gi-oh! advent calendar','advent calendar 2011'],
+ ['yu-gi-oh! advent calendar zexal edition','advent calendar 2014'],
+ ['yu-gi-oh! advent calendar (2018)','advent calendar 2018'],
+ ['yu-gi-oh! advent calendar (2019)','advent calendar 2019'],
+ ['yu-gi-oh! elemental hero collection 1','elemental hero collection 1'],
+ ['yu-gi-oh! elemental hero collection 2','elemental hero collection 2'],
+ ['yu-gi-oh! gx special edition','gx: special edition'],
+ ["legendary collection 5d's","legendary collection 5d's: promo box"],
+ ['the new challengers: super edition','the new challengers: special edition'],
+ ['the new challengers: super edition box','the new challengers: special edition'],
+ ['legendary collection: 25th anniversary edition box','legendary collection: 25th anniversary edition'],
+ ["advent calendar 2018 collector's set","advent calendar 2018"],
+ ["advent calendar 2019 collector's set","advent calendar 2019"],
+ ['speed duel gx: midterm destruction mini box','speed duel gx: midterm destruction box'],
+ ['speed duel gx: duelists of shadows mini box','speed duel gx: duelists of shadows box'],
+ ['legendary arc-v decks:','legendary arc-v decks'],
+ ['legendary modern decks:','legendary modern decks 2026'],
+ ["legendary 5d's:","legendary 5d's decks"],
+ ["legendary collection 3 - yugi's world","legendary collection 3"],
+ ["legendary collection 4 - joey's world collector's set","legendary collection 4"],
+ ["legendary collection 5d's collector set","legendary collection 5d's: promo box"],
+ ["legendary decks ii collector's set","legendary decks ii"],
+ ['duel overload box','duel overload'],
+ ['duel devastator box','duel devastator']
+]);
 export function packageTitle(region,name,kind){
  const n=title(name);
  if(region==='OCG')return japaneseTitle(n);
  if(region!=='TCG')return n;
  if(kind==='deck'){
+  if(n==='starter deck 2006')return 'gx starter deck 2006';
+  if(n==='2-player starter deck: yuya & declan')return '2-player starter deck yuya & declan';
+  if(n==="dinosaur's rage structure deck - special set")return "structure deck: dinosaur's rage special set";
   const structure=n.match(/^(.+) structure deck$/);
   if(structure)return 'structure deck: '+structure[1];
   if(n==='structure deck: marik (tcg)')return 'structure deck: marik';
@@ -126,8 +182,9 @@ export function packageTitle(region,name,kind){
   if(n==="starter deck: yu-gi-oh! 5d's 2009")return "5d's starter deck 2009";
  }
  if(kind==='bundle'){
+  if(usBoxNames.has(n))return usBoxNames.get(n);
   if(n==='gx next generation')return 'gx next generation: special edition';
-  if(/^speed duel(?: gx)?: (duelists of shadows|midterm destruction|midterm paradox|streets of battle city|battle city finals)$/.test(n))return n+' box';
+  if(/^speed duel(?: gx)?: (duelists of shadows|midterm destruction|streets of battle city|battle city finals)$/.test(n))return n+' box';
   if(/^legendary collection (2: the duel academy years|3: yugi's world|4: joey's world)$/.test(n))return n.split(':')[0];
   if(/^the dark side of dimensions movie pack: (?:secret|special|gold) edition$/.test(n))return n;
   if(/^yu-gi-oh! the dark side of dimensions movie pack:? (?:secret|special|gold) edition$/.test(n))
@@ -141,6 +198,9 @@ export function packageTitle(region,name,kind){
   return tinName(n)||n;
  }
  if(kind==='pack'||kind==='box'){
+  if(usPackNames.has(n))return usPackNames.get(n);
+  if(/^speed duel: tournament pack \d+$/.test(n))return n.replace(':','');
+  if(/^magnificent (?:monsters|maestros) - regular pack$/.test(n))return n.slice(0,-15);
   if(/^dark revelation volume [1-4]$/.test(n))return n.replace(' volume','');
   if(/^hidden arsenal (?:4: trishula's triumph|7: knight of stars)$/.test(n))return n.split(':')[0];
   if(n==='gold series')return 'gold series 1';
@@ -157,7 +217,13 @@ export function packageTitle(region,name,kind){
  }
  return n;
 }
-export const unitId=(region,name,kind)=>(region==='OCG'?'ocg|':'')+packageTitle(region,name,kind)+'|'+kind;
+export function unitId(region,name,kind){
+ const n=packageTitle(region,name,kind);
+ // The desktop treats these full starter kits as bundles. The publisher
+ // lists the same SKU as a deck. Exclude decks-only packs and displays.
+ if(region==='TCG'&&kind==='bundle'&&/^(?:speed duel starter decks: (?:destiny masters|duelists of tomorrow|match of the millennium|twisted nightmares|ultimate predators)|egyptian god deck: (?:slifer the sky dragon|obelisk the tormentor))$/.test(n))kind='deck';
+ return (region==='OCG'?'ocg|':'')+n+'|'+kind;
+}
 // The early Korean core reprints used a different pack count from Japan.
 // Keep the scope explicit so that later reissues never inherit this size.
 export function koreanDisplay(name){
@@ -188,9 +254,11 @@ export function collectible(model,region,code,g,set,name,profile,hasPeer=false){
   const d=profile?.[0],w=Number.isFinite(d)?clamp((d-8)/scale,-bound,bound):0;
   return (a[1]/a[0])**w;
  };
+ const artKey=key+'|extended';
+ if(list[artKey]&&/\(extended art\)$/i.test(name))return comparison(list[artKey],model,artKey);
  if(list[key]){
   const a=list[key];
-  const tier=['foil20','foil25','foilpr','colour'].includes(a[3]);
+  const tier=['foil20','foil25','foilpr','colour','movie-pool'].includes(a[3]);
   return comparison(a,model,key,tier?demandFactor(a,40,.2):1);
  }
  if(!full){
@@ -213,8 +281,8 @@ export function japaneseLimited(model,code,g,alternate,emblem){
  const key='OCG|'+code+'|'+(alternate?'alternate':'emblem')+'|'+grade(g);
  return comparison(model.guides?.items?.[key],model,key);
 }
-export function sealedGuide(model,region,name,kind){
- const k=unitId(region,name,kind);
+export function sealedGuide(model,region,name,kind,subject=''){
+ const k=unitId(region,name,kind)+(subject?'|subject:'+label(subject):'');
  return comparison(model.guides?.unit?.[k],model,k);
 }
 export function family(g){
@@ -234,6 +302,9 @@ export function vintage(year,now){
  return a<2?'0':a<5?'2':a<10?'5':a<16?'10':a<21?'16':'21';
 }
 export function productType(name){
+ if(label(name)==='exclusive pack')return 'promo';
+ if(/^(?:tournament pack: (?:1st|2nd|3rd) season|(?:ots |speed duel:? |ultimate )?tournament pack [0-9]+|mcdonald's promotional cards(?: 2)?)$/i.test(name))return 'pack';
+ if(usBoxNames.has(label(name)))return 'bundle';
  if(/(?:prize card|world championship.*prize|shonen jump championship|ycs prize|championship series.*prize)/i.test(name))return 'prize';
  if(displayPiece(name)||/\bduel set(?: 2)?$|with framed stamp set$/i.test(name))return 'bundle';
  if(/deck|starter|structure/i.test(name))return 'deck';

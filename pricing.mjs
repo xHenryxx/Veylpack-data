@@ -1,7 +1,7 @@
 // GPL-3.0-only. Observations require an identified printing, not a card-wide low.
 import {norm,label,grade,title,version,printId,unitId,displayPiece,retro,positive,tinName,printingName,japaneseTitle} from './valuation.mjs';
 import {canonicalIssue,additionalIssues,separateIssues} from './issues.mjs';
-import {finishGroups} from './peers.mjs';
+import {finishGroups,checklistName} from './peers.mjs';
 import {linkInserts,annualGifts,unnumbered,printTreatments,foilComparison,serialPeers,demoAndTokens} from './regional.mjs';
 export {norm};
 const valid=x=>positive(+x);
@@ -16,7 +16,7 @@ function sealedOffer(row){
   return unitId('TCG','Retro Pack — Box (NA, 2024)','bundle');
  if(row.label==='Retro Pack 2 (2020 Date Reprint) 4-Pack Box'&&row.group==='Retro Pack 2 (2020 Date Reprint)')
   return unitId('TCG','Retro Pack 2 — Box (NA, 2025)','bundle');
- const name=row.label.replace(/\s*\[(1st Edition|Unlimited Edition)\]$/i,'');
+ const name=row.label.replace(/\s*\[(1st(?: Edition)?|Unlimited(?: Edition)?)\]$/i,'');
  if(lot.test(name)||imported.test(name)||/\b(display|set of \d+|\d+x|\d+-pack)\b/i.test(name))return;
  if(tinName(name))return unitId('TCG',name,'bundle');
  if(/ booster (?:pack|box) \(25th anniversary edition\)$/i.test(name))
@@ -24,8 +24,18 @@ function sealedOffer(row){
  if(/^Limited Pack World Championship 202[56] (Pack|Box)$/.test(name))
   return unitId('TCG',name.replace(/ (?:Box|Pack)$/,''),name.endsWith('Box')?'box':'pack');
  if(/ mega pack$/i.test(name))return unitId('TCG',name,'pack');
- const kind=displayPiece(name)?'bundle':/booster pack$/i.test(name)?'pack':/booster box$/i.test(name)?'box':
- /(?:starter|structure) deck/i.test(name)?'deck':/special edition|tin$|legendary decks|collector.s box/i.test(name)?'bundle':null;
+ if(/^speed duel: tournament pack [12]$/i.test(name))return unitId('TCG',name,'pack');
+ if(row.id===79677&&name==='Movie Exclusive Booster Pack'&&row.group==='Yu-Gi-Oh! Movie Exclusive Pack')return unitId('TCG','Exclusive Pack','promo');
+ const boxed=/^Magnificent (Monsters|Mavens|Maestros) Box$/i.test(name)
+  ||/^Ghosts From the Past(: The 2nd Haunting Mini)? Box$/i.test(name)
+  ||/^Speed Duel(?: GX)?: (Battle City|Streets of Battle City|Battle City Finals|Duel Academy|(?:Midterm Paradox|Midterm Destruction|Duelists of Shadows) Mini) Box$/i.test(name)
+  ||/^Duel (Power Box Set|Devastator Box|Overload Box)$/i.test(name)
+  ||/^Legendary (Arc-V Decks|Modern Decks|5D's): Box Set$/i.test(name)
+  ||/^Legendary Collection(: 25th Anniversary Edition Box| Kaiba Box Set| 5D's Collector Set| 3 - Yugi's World Box Set| 4 - Joey's World Collector's Set)$/i.test(name)
+  ||/^Advent Calendar 201[89] Collector's Set$/.test(name)
+  ||name==='The New Challengers: Super Edition Box'||name==='Premium Gold: Infinite Gold Mini-Box Set';
+ const kind=boxed||displayPiece(name)?'bundle':/booster pack$/i.test(name)?'pack':/booster box$/i.test(name)?'box':
+ /(?:starter|structure|egyptian god) deck/i.test(name)?'deck':/special edition|tin$|legendary decks|collector.s box/i.test(name)?'bundle':null;
  if(kind)return unitId('TCG',name,kind)+(name===row.label?'':'|edition:'+version(row.label.slice(name.length).trim().slice(1,-1)));
 }
 const preferred=rows=>rows.find(([k])=>version(k)==='unlimited')||rows.find(([k])=>k==='Normal')||rows[0];
@@ -59,15 +69,17 @@ export function japaneseExpansions(cards,singles,sealed,csv,products){
   ids.get(n).add(x.idExpansion);
  }
  for(const x of singles){
+  const n=printingName(x.name);
+  if(!checklistName(n))continue;
   if(!cm.has(x.idExpansion))cm.set(x.idExpansion,new Set());
-  cm.get(x.idExpansion).add(printingName(x.name));
+  cm.get(x.idExpansion).add(n);
  }
  const result=new Map();
  for(const [name,list] of ids){
   const p=japanese.get(name),id=[...list][0];
   const targets=cm.get(id);
   if(!p||list.size!==1||!targets||targets.size<5)continue;
-  const names=new Set(p.rows.map(r=>printingName(r[0])));
+  const names=new Set(p.rows.map(r=>printingName(r[0])).filter(checklistName));
   let overlap=0;
   for(const n of names)if(n&&targets.has(n))overlap++;
   if(overlap>=5&&overlap>=.90*Math.max(names.size,targets.size))result.set(name,id);
@@ -122,6 +134,11 @@ export function matches(cards,singles,sealed,guide,csv,products=[]){
   // collapse an explicitly labelled box onto a matching loose pack.
   const kind=x.idCategory===6&&/ booster box$/i.test(x.name)?'box':
    x.idCategory===6&&/ box$/i.test(x.name)?'bundle':({6:'pack',42:'box',28:'deck',36:'deck',31:'bundle',34:'bundle',37:'bundle'})[x.idCategory];
+  // This is the named three-booster SKU. Generic blisters, case lots
+  // and assortments still fail the quantity and packaging filters.
+  if(x.idProduct===659308&&x.idCategory===31&&x.name==='Forbidden Legacy Blister'){
+   unique(cmProducts,unitId('TCG','Forbidden Legacy','bundle'),[offers.get(x.idProduct),x.idProduct]);continue;
+  }
   if(!kind||lot.test(x.name)||kind!=='box'&&/\b(?:display|\d+x|set of \d+)\b/i.test(x.name))continue;
   if(x.idCategory===42&&x.name==='Retro Pack (2024 Reprint) Mini Box (4x Booster)'){
    unique(cmProducts,unitId('TCG','Retro Pack — Box (NA, 2024)','bundle'),[offers.get(x.idProduct),x.idProduct]);continue;
@@ -248,7 +265,7 @@ export function matches(cards,singles,sealed,guide,csv,products=[]){
   }
   const expansion=exp.get(base);
   const eu=gifts.get([region,code,name,grade(g)].join('|'))||expansion&&((names.get(set)||0)<=1&&(counts.get(set)||0)<=1)&&
-    (region!=='OCG'||(!locale||locale==='jp')&&(!/-[A-Z]{2}\d/i.test(code)||/-JP/i.test(code)))&&cm.get(expansion+'|'+printingName(name));
+    (region!=='OCG'||checklistName(printingName(name))&&(!locale||locale==='jp')&&(!/-[A-Z]{2}\d/i.test(code)||/-JP/i.test(code)))&&cm.get(expansion+'|'+printingName(name));
   const eur=valid(eu?.[0])?+eu[0]:null,matched=possible[0];
   let usd=valid(prior)?+prior:null,sources=usd?'YGO':'';
   if(matched){

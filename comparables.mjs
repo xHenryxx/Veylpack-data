@@ -3,7 +3,7 @@
 // confidence intervals or executable quotes. See EVIDENCE.md for each group.
 import {label,grade,unitId} from './valuation.mjs';
 import {collectors} from './collector-tiers.mjs';
-export function guides(){
+export function guides(fx={}){
  const items={},unit={},asOf='2026-12-26';
  const add=(db,key,source,currency,lo,hi)=>{
   if(db[key]||!Number.isFinite(lo)||!Number.isFinite(hi)||lo<=0||hi<lo)throw Error('Invalid comparison '+key);
@@ -15,6 +15,25 @@ export function guides(){
  const loose=(set,name,g,ref,a,b)=>add(items,'OCG|'+label(set)+'|'+label(name)+'|'+grade(g),ref,'JPY',a,b);
  const sealed=(set,type,ref,a,b)=>add(unit,unitId('OCG',set,type),ref,'JPY',a,b);
  const ur='Ultra Rare',sr='Super Rare',sc='Secret Rare',es='Extra Secret Rare',pr='Prismatic Secret Rare',qc='Quarter Century Secret Rare';
+
+ // A published pre-release MSRP and an ungraded product range.
+ // Use the range only on the matching TCG bundle, never a case or booster.
+ add(unit,unitId('TCG','Maze of Machines','pack'),'msrp','USD',4.49,4.49);
+ add(unit,unitId('TCG','Samurai Assault','bundle'),'sealed-us','USD',65,110);
+
+ // Keep KRW anchors in source currency and encode EUR in the existing
+ // signed schema. A missing optional FX quote uses the reviewed ECB fix.
+ const won=fx.KRW>500&&fx.KRW<4000?fx.KRW:1427.52;
+ const kr=(key,g,a,b)=>numbered('OCG',key,g,'regional','EUR',a/won,b/won);
+ const asian=(key,g,a,b)=>numbered('OCG',key,g,'regional','USD',a,b);
+ kr('MVP1-KRQV7',qc,135000,213000);
+ kr('SD6-KRSE1',sc,49000,128000);
+ asian('BB01-SC001',qc,24,53);
+ jp('BB01-SC001','Collector’s Rare','regional',780,1770);
+ asian('ES02-AE043','Ultimate Rare',20,39);
+ asian('ES02-AE043',pr,235,650);
+ for(const [n,lo,hi] of [[10,14,26],[12,18,35],[14,14,31],[15,34,65],[17,9,20],[19,31,66],
+  [42,37,71],[45,31,62],[47,50,104],[58,17,34]])asian('ES01-AE0'+n,qc,lo,hi);
 
  // World championship awards. Restrict the family to the two numbered
  // prizes per year. Attendance gifts, handouts, replicas and reissues do
@@ -36,15 +55,27 @@ export function guides(){
  // cards and from their much more numerous common participation prizes.
  us('PT1-EN002',ur,'pharaoh',1750,3700);
  us('PT02-EN001',ur,'pharaoh',1600,5200);
- us('YCSW-EN002',ur,'ycs',1600,4200);
- us('YCSW-EN004',ur,'ycs',3800,9000);
- us('YCSW-EN009',ur,'ycs',1250,2700);
+ // Individual Championship Series prizes can differ by an
+ // order of magnitude even in consecutive seasons. USD for raw Ultras.
+ [[1250,3100],[1600,4200],[1000,2200],[3800,9000],[1600,4000],
+  [2400,10500],[1100,4500],[5800,20000],[1600,7200],[3800,7600],
+  [6700,13500],[1000,3500],[2150,5000],[2100,3900],[2200,5250]]
+  .forEach(([lo,hi],i)=>us('YCSW-EN'+String(i+1).padStart(3,'0'),ur,'ycs',lo,hi));
  us('25YC-EN001',sr,'ycs',200,450);
  us('25YC-EN001',ur,'ycs',550,1150);
  us('26YC-EN001',sr,'ycs',600,1800);
  us('26YC-EN001',ur,'ycs',1150,3600);
  us('26YC-EN002',ur,'ycs',80,240);
  us('26YC-EN003',sr,'ycs',50,175);
+
+ // Magazine, game and anniversary inserts. Some reuse English codes.
+ jp('JMP-001',ur,'inserts',2000,4600);
+ jp('CMC-JP001',ur,'inserts',650,1450);
+ jp('CMC-JP002',ur,'inserts',220,560);
+ jp('CMC-JP003',ur,'inserts',280,560);
+ jp('CMC-JPB01',sc,'inserts',350,1200);
+ jp('SDQC-JP001',qc,'inserts',2400,4650);
+ jp('QCSS-JP001',qc,'inserts',1950,4800);
 
  // Asian English handouts, priced separately from original EN prizes.
  const ae=[
@@ -242,8 +273,32 @@ export function guides(){
   jp(code,priority?sc:'Ultra Parallel Rare','event',...a);
  }
 
+ // Anniversary movie box. Two different frames share the Ultra Rare
+ // label and the number. Require the art qualifier on the higher tier.
+ sealed('Yu-Gi-Oh! The Dark Side of Dimensions 10th Anniversary Movie Box','bundle','movie',4950,7800);
+ const movie=i=>'MVB1-JP'+String(i).padStart(3,'0');
+ for(const [i,[a,b]] of [[9800,14300],[2450,3800],[3600,6280],[2900,4430]].entries())
+  jp(movie(i+1),pr,'movie',a,b);
+ for(const [i,a,b] of [[1,1370,2580],[2,480,810],[3,810,1380],[4,610,890],[11,770,1190],
+  [13,680,980],[17,550,910],[33,660,980],[40,650,980]])
+  add(items,'OCG|'+movie(i)+'|ultra rare|extended','movie','JPY',a,b);
+ const main={1:[270,520],2:[160,310],3:[230,470],4:[280,530],5:[80,150],6:[90,178],
+  7:[80,135],8:[90,178],9:[98,180],10:[55,125],27:[80,170],28:[170,315]};
+ for(let i=1;i<=56;i++)jp(movie(i),ur,main[i]?'movie':'movie-pool',...(main[i]||[45,115]));
+ const secrets={10:[160,300],27:[110,190],28:[480,770]};
+ for(const i of [10,16,20,24,25,26,27,28,31,32,34,35,36,39,41,42,43,53,54,56])
+  jp(movie(i),sc,secrets[i]?'movie':'movie-pool',...(secrets[i]||[75,170]));
+
  // Accessories can carry most of the packaged value. Keep the product
  // separate from the insert, with a specific comparison for art pieces.
+ for(const [name,a,b] of [
+  ['Booster Pack Collectors Tin 2003',16500,33600],
+  ['Booster Pack Collectors Tin 2004',20200,47800],
+  ['Booster Pack Collectors Tin 2005',8200,21350],
+  ['Booster Pack Collectors Tin 2006',9300,15600],
+  ['Booster Pack Collectors Tin 2007',12500,26600],
+  ['Collectors Tin 2009',9000,13400]
+ ])sealed(name,'bundle','tins',a,b);
  for(const [name,a,b] of [
   ['20th Anniversary Monster Art Box',28500,52000],
   ['High-Resolution Artwork Series',82000,152000],
@@ -263,6 +318,19 @@ export function guides(){
   ["Numbers' Binder",1450,6800],
   ["Yugi's Uncut Card Sheet promotion",4300,19200]
  ])sealed(name,'bundle','artefacts',a,b);
+ // Prices of complete artwork, kept separate from the individual cards.
+ const subject=(name,art,a,b)=>add(unit,unitId('OCG',name,'bundle')+'|subject:'+label(art),'scrolls','JPY',a,b);
+ for(const [art,a,b] of [
+  ['Slifer the Sky Dragon',410000,698000],['Obelisk the Tormentor',299000,548000],
+  ['The Winged Dragon of Ra',319000,648000]
+ ])subject('Artwork Series Hanging Scrolls',art,a,b);
+ for(const [art,a,b] of [
+  ['Trishula, Dragon of the Ice Barrier',72000,115000],['Witchcrafter Madame Verre',89000,146000],
+  ['Red-Eyes Dark Dragoon',89000,146000],['Eldlich the Golden Lord',72000,121000],
+  ['Divine Arsenal AA-ZEUS - Sky Thunder',67000,102000],['Meteonis Drytron',72000,115000],
+  ['Incredible Ecclesia, the Virtuous',89000,146000],['Destiny HERO - Destroyer Phoenix Enforcer',72000,121000],
+  ['Lovely Labrynth of the Silver Castle',148000,219000],['Blazing Cartesia, the Virtuous',88000,144000]
+ ])subject('High-Resolution Artwork Series',art,a,b);
  jp('YMAB-JP001','20th Secret Rare','artefacts',22100,39800);
  for(const [i,n] of [74800,108000,108000,84000,64800,74800,108000,84000,178000,98000].entries())
   jp('AW01-JP'+String(i+1).padStart(3,'0'),'Ultra purple','artefacts',Math.round(.59*n),Math.round(1.09*n));

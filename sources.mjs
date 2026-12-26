@@ -27,7 +27,8 @@ export function currency(text){
  const usd=Number(text.match(/currency=['"]USD['"] rate=['"]([\d.]+)['"]/)?.[1]);
  const jpy=Number(text.match(/currency=['"]JPY['"] rate=['"]([\d.]+)['"]/)?.[1]);
  assert(usd>0.3&&usd<4&&jpy>40&&jpy<500);
- return {USD:usd,JPY:jpy};
+ const krw=Number(text.match(/currency=['"]KRW['"] rate=['"]([\d.]+)['"]/)?.[1]);
+ return krw>500&&krw<4000?{USD:usd,JPY:jpy,KRW:krw}:{USD:usd,JPY:jpy};
 }
 export function catalog(a,buffer){
  const cards={},ban={},images={},products={},locales=localizations(buffer,true);

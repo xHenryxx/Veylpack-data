@@ -2,8 +2,13 @@
 // prices is evidence about the group, never proof about a specific finish.
 import {printId,grade,label,printingName,japaneseTitle,clamp,positive,predict,vintage} from './valuation.mjs';
 
-const order=['common','short print','rare','super rare','ultra rare','secret rare',
- 'ultimate rare','ghost rare','prismatic secret rare','quarter century secret rare','20th secret rare'];
+const order=['common','short print','normal parallel rare','millennium rare','rare','rare parallel rare',
+ 'gold rare','super rare','super parallel rare','ultra rare','millennium ultra rare','ultra parallel rare',
+ 'secret rare','secret parallel rare','gold secret rare','premium gold rare',"collector's rare",
+ 'ultimate rare','extra secret rare','secret red','secret blue','ghost rare','prismatic secret rare',
+ 'quarter century secret rare','20th secret rare'];
+// Generic tokens do not have a one-to-one name in either catalogue.
+export const checklistName=n=>n&&!/^token(?:$| \()/.test(n);
 const add=(m,k,x)=>{if(!m.has(k))m.set(k,[]);m.get(k).push(x)};
 
 export function finishGroups(products,singles,exp,offers){
@@ -25,7 +30,7 @@ export function finishGroups(products,singles,exp,offers){
    // Require the complete checklist on at least one product. Never join
    // partial checklists to manufacture a complete one.
    const rows=[...new Map(all.map(r=>[r.key,r])).values()];
-   if(rows.length<2||rows.length>5||rows.length!==list?.length||!n)continue;
+   if(rows.length<2||rows.length>7||rows.length!==list?.length||!checklistName(n))continue;
    const sources=new Map();
    for(const r of all)add(sources,r.p,r.key);
    const sets=[...sources.values()];
@@ -51,7 +56,7 @@ const middle=a=>{
  return (s[Math.floor(s.length/2)]+s[Math.floor((s.length-1)/2)])/2;
 };
 const blend=(a,b,f)=>a+(b-a)*f;
-const pair=g=>['ultimate rare','secret rare'].includes(g)?'foil':
+const pair=g=>['ultimate rare','secret rare',"collector's rare"].includes(g)?'foil':
  ['ghost rare','prismatic secret rare','quarter century secret rare','20th secret rare'].includes(g)?'premium':g;
 const round=n=>Math.max(.01,Math.round(n*1e4)/1e4);
 

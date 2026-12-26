@@ -11,12 +11,27 @@ test('every comparison is a documented range in one specified currency',()=>{
  const doc=readFileSync(new URL('./EVIDENCE.md',import.meta.url),'utf8');
  for(const [k,[a,b,c,src]] of Object.entries({...model.guides.items,...model.guides.unit})){
   assert(Number.isFinite(a)&&Number.isFinite(b)&&a>0&&a<=b,k);
-  assert(['JPY','USD'].includes(c),k);
+  assert(['JPY','USD','EUR'].includes(c),k);
   assert(doc.split('## ').some(s=>s.split('\n')[0].endsWith('('+src+')')&&s.includes('](https://')),src);
  }
  assert.equal(model.guides.asOf,'2026-12-26');
  assert(Object.keys(model.guides.items).length>=207);
  assert(Object.keys(model.guides.unit).length>=44);
+});
+test('regional sale scenarios keep grade, local code, and live won conversion',()=>{
+ const qc='Quarter Century Secret Rare';
+ const cn=jp('BB01-SC001',qc);
+ assert(cn.eur>jp('BB01-SC001',"Collector's Rare").eur);
+ assert.equal(cn.kind,'estimate');
+ assert(!jp('BB01-SC001','Super Rare'));
+ assert(!jp('BB01-JP001',qc));
+ assert(!jp('MVP1-KRQV5',qc));
+ const compare=KRW=>collectible({...model,guides:guides({KRW})},'OCG','MVP1-KRQV7',qc).eur;
+ assert.equal(compare(2000)*2,compare(1000));
+ assert.equal(compare(0),compare(1427.52));
+ assert(jp('ES02-AE043','Ultimate Rare').eur*5<jp('ES02-AE043','Prismatic Secret Rare').eur);
+ assert(!jp('ES01-AE047','Ultra Rare'));
+ assert(jp('ES01-AE047',qc).eur>jp('ES01-AE017',qc).eur);
 });
 test('trophy grades and markets stay disjoint, including regional reprints',()=>{
  const v=jp('g3-11','Secret Rare'),r=jp('G3-11','Rare');

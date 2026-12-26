@@ -90,5 +90,8 @@ test('pack allocation conserves cost across rarities and finishes',()=>{
 test('both conversion anchors are mandatory',()=>{
  const line="<Cube currency='USD' rate='1.2'/>";
  assert.throws(()=>currency(line));
- assert.deepEqual(currency(line+"<Cube currency='JPY' rate='180'/>"),fx);
+ const jpy=line+"<Cube currency='JPY' rate='180'/>";
+ assert.deepEqual(currency(jpy),fx);
+ assert.deepEqual(currency(jpy+"<Cube currency='KRW' rate='1427.52'/>"),{...fx,KRW:1427.52});
+ assert.deepEqual(currency(jpy+"<Cube currency='KRW' rate='0'/>"),fx);
 });

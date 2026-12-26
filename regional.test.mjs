@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {matches} from './pricing.mjs';
+import {matches,japaneseExpansions} from './pricing.mjs';
+import {refineFinishes} from './peers.mjs';
 import {guides} from './comparables.mjs';
 import {serialPeers} from './regional.mjs';
 import {magnificentKey,limitedKey,sheepKey,unitId,looseId,printId,collectible,japaneseLimited} from './valuation.mjs';
@@ -134,4 +135,100 @@ test('demo modules and tokens require their own expansion and unique identity',(
  assert(!get(list.slice(1),row)['26DE|common|demo 2']);
  assert.deepEqual(result['token|TKN3-EN001|common'],[4,10]);
  assert(!get(demos,{...row,code:'TKN3-EN002'})['token|TKN3-EN002|common']);
+});
+
+test('only non-token names count as evidence for an unmarked Japanese expansion',()=>{
+ const name='Numbered Gift';
+ const rows=Array.from({length:6},(_,i)=>['Unit '+i,'Common',1,'NE-JP00'+i,{id:i+10}]);
+ for(let i=0;i<8;i++)rows.push(['Token (Artist '+i+')','Common',1,'NE-JPT0'+i,{id:i+50}]);
+ const product={market:'OCG',region:'jp',name,rows};
+ const sealed=[{idCategory:6,idExpansion:754,idProduct:45,name:name+' Booster'}];
+ const singles=rows.map(([t],i)=>({idExpansion:754,name:i<6?t:'Token (OCG)',idProduct:200+i}));
+ const find=(s,pr=[product])=>japaneseExpansions([],s,sealed,[],pr).get('numbered gift');
+ assert.equal(find(singles),754);
+ assert(!find(singles.slice(1)));
+ assert(!find(singles,[product,{name,market:'TCG',rows:[]}]));
+ assert(!find(singles,[product,{name,market:'OCG',region:'kr',rows:[]}]));
+ const res=matches([],singles,sealed,singles.map(x=>({...x,avg30:10})),[],[product]);
+ assert.equal(Object.keys(res.prices).length,6);
+});
+test('seven Japanese treatments are peers only, even when every identifier has a sale',()=>{
+ const name='Foil Edition',code='TEST-JP001';
+ const grades=['Ultimate Rare','Secret Rare','Extra Secret Rare','Quarter Century Secret Rare',
+  'Collector’s Rare','Ghost Rare','Super Rare'];
+ const rows=grades.map(g=>['Card A',g,1,code,{id:47,artId:1}]);
+ const sealed=[{idCategory:6,idExpansion:712,idProduct:100,name:name+' (OCG) Booster'}];
+ const singles=grades.map((_,i)=>({idExpansion:712,name:'Card A',idMetacard:42,idProduct:440+i}));
+ const prices=singles.map((x,i)=>({idProduct:x.idProduct,avg30:[1,3,7,9,10,20,90][i]}));
+ const run=(r=rows,s=singles)=>matches([],s,sealed,prices,[],[{market:'OCG',region:'jp',name,rows:r}]);
+ const res=run();
+ assert.deepEqual(res.prices,{});
+ assert.equal(res.finishes.length,1);
+ const keys=res.finishes[0].rows.map(x=>x.key);
+ const catalog={codes:new Map(keys.map(k=>[k,{set:name,year:2024}])),levels:{}};
+ const estimates=refineFinishes(res,catalog,{year:2026,usd:1.07,beta:{},volume:{}});
+ assert.equal(Object.keys(estimates).length,7);
+ assert(Object.values(estimates).every(([value,,,tag,size])=>value>0&&tag==='checklist'&&size===7));
+ assert(estimates[printId('OCG',47,code,grades[3])][0]>estimates[printId('OCG',47,code,grades[6])][0]);
+ assert(!run(rows.slice(1)).finishes.length);
+ assert(!run([...rows.slice(0,6),rows[0]]).finishes.length);
+ assert(!run([...rows.slice(1),[...rows[0].slice(0,4),{id:47,artId:9}]]).finishes.length);
+ assert(!run(rows,[...singles.slice(1),singles[3]]).finishes.length);
+ assert(!run(rows.map(row=>[...row.slice(0,3),'TEST-KR001',row[4]])).finishes.length);
+});
+test('inserts and trophy comparisons only apply to the designated region and finish',()=>{
+ const model={guides:guides(),usd:1.07,jpy:170};
+ assert(collectible(model,'OCG','JMP-001','Ultra Rare','','').eur<30);
+ assert(!collectible(model,'TCG','JMP-001','Ultra Rare','',''));
+ assert(collectible(model,'TCG','YCSW-EN011','Ultra Rare','','').eur>6000);
+ assert(!collectible(model,'TCG','YCSW-EN011','Super Rare','',''));
+});
+
+test('sealed aliases distinguish retail SKU, territory and booster size',()=>{
+ const cm=[
+  [6,'Tournament Pack 2 Booster',29],
+  [6,'3D Bonds Beyond Time Movie Pack Booster',12],
+  [37,'Magnificent Maestros Tuckbox',19],
+  [42,'Magnificent Maestros Booster Box',190],
+  [6,'Magnificent Maestros Booster',4],
+  [36,'Egyptian God Deck: Slifer the Sky Dragon',7],
+  [28,'Speed Duel Starter Decks: Match of the Millennium',38],
+  [37,'Advent Calendar 2011',80],
+  [37,'Advent Calendar 2014',65],
+  [37,'GX Special Edition',45],
+  [37,'Magnificent Maestros Case (4 Displays)',730]
+ ].map(([idCategory,name,avg],i)=>({idCategory,name,idExpansion:200+i,idProduct:105+i,avg}));
+ const us=['Magnificent Maestros Box','Magnificent Maestros Display','Speed Duel: Trials of the Kingdom Booster Box',
+  'Egyptian God Deck: Slifer the Sky Dragon [Unlimited Edition]','Ghosts From the Past Box [1st Edition]',
+  'Ghosts From the Past Box Display [1st Edition]','Yu-Gi-Oh! The Movie Promo Set Booster Pack']
+  .map((label,id)=>({label,id,group:label,prices:[['Normal',10+id]]}));
+ const {units}=matches([],[],cm,cm,us);
+ const take=(name,kind,market='TCG')=>units[unitId(market,name,kind)];
+ assert.equal(take('Tournament Pack: 2nd Season','pack'),29);
+ assert(!take('Tournament Pack: 2nd Season','pack','OCG'));
+ assert.equal(take('Yu-Gi-Oh! 3D Bonds Beyond Time Movie Pack','pack'),12);
+ assert.equal(take('Magnificent Maestros — Regular Pack','pack'),4);
+ assert.equal(take('Magnificent Maestros','bundle'),19);
+ assert.equal(take('Magnificent Maestros','box'),190);
+ assert(!take('Magnificent Maestros — Bonus Pack','pack'));
+ assert.equal(take('Egyptian God Deck: Slifer the Sky Dragon','bundle'),7);
+ assert.equal(take('Speed Duel Starter Decks: Match of the Millennium','bundle'),38);
+ assert.equal(take('Yu-Gi-Oh! Advent Calendar','bundle'),80);
+ assert.equal(take('Yu-Gi-Oh! Advent Calendar ZEXAL Edition','bundle'),65);
+ assert.equal(take('Yu-Gi-Oh! GX Special Edition','bundle'),45);
+ assert.equal(units['usd|magnificent maestros tuckbox|bundle'],10);
+ assert.equal(units['usd|speed duel: trials of the kingdom|box'],12);
+ assert.equal(units['usd|egyptian god deck: slifer the sky dragon|deck|edition:unlimited'],13);
+ assert.equal(units['usd|ghosts from the past box|bundle|edition:1st'],14);
+ assert.equal(units['usd|movie pack|pack'],16);
+ assert(!Object.keys(units).some(x=>/display|case/.test(x)));
+});
+
+test('movie estimates keep the extended Ultra separate from the standard and prismatic editions',()=>{
+ const model={guides:guides(),usd:1.07,jpy:170};
+ const amount=(name,g='Ultra Rare')=>collectible(model,'OCG','MVB1-JP001',g,'',name).eur;
+ const basic=amount('Obelisk'),art=amount('Obelisk (extended art)');
+ assert(art>2*basic);
+ assert(amount('Obelisk (extended art)','Prismatic Secret Rare')>art);
+ assert.equal(collectible(model,'TCG','MVB1-JP001','Ultra Rare','','Obelisk'),undefined);
 });

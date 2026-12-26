@@ -115,6 +115,7 @@ export function unitStats(units,years,fx,year,excluded=new Set()){
   const [name,kind]=k.replace(/^ocg\|/,'').split('|'),reg=k.startsWith('ocg|')?'OCG':'TCG';
   const eur=amount([units['usd|'+k],units[k]],fx.USD);
   if(!positive(eur))continue;
+  if(!['pack','box','deck','bundle'].includes(kind))continue;
   const y=date(reg,name),t=reg+'|'+kind;
   training.push({eur,x:unitFeatures(reg,kind,name,y,year)});
   push(peers,t,eur);
@@ -145,7 +146,7 @@ export function train(data,catalog,csv,fx,year,exclude=()=>false){
  }
  assert(samples.length>0&&positive(fx.USD)&&positive(fx.JPY));
  for(const [k,list] of awards)if(list.length>=3)prizes[k]=[round(median(list)),list.length];
- return {schema:1,prizes,guides:guides(),year,volume:catalog.volume,usd:fx.USD,jpy:fx.JPY,gem:gemEUR,training:samples.length,beta:fit(samples),
+ return {schema:1,prizes,guides:guides(fx),year,volume:catalog.volume,usd:fx.USD,jpy:fx.JPY,gem:gemEUR,training:samples.length,beta:fit(samples),
   ...unitStats(data.units,catalog.years,fx,year),...editions(data.prices,csv,catalog.codes,year)};
 }
 
