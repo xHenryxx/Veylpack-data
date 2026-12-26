@@ -35,6 +35,11 @@ export function qualifiedId(key,set,name,edition=''){
  return key+'|'+issue+'|'+label(name);
 }
 export const unitId=(region,name,kind)=>(region==='OCG'?'ocg|':'')+title(name)+'|'+kind;
+// The early Korean core reprints used a different pack count from Japan.
+// Keep the scope explicit so that later reissues never inherit this size.
+export function koreanDisplay(name){
+ return /^(legend of blue eyes white dragon|pharaoh's servant|magician's force|invasion of chaos|spell ruler|metal raiders|legacy of darkness|pharaonic guardian|dark crisis|ancient sanctuary|labyrinth of nightmare)$/.test(title(name))?40:0;
+}
 export function amount(pair,rate,unit='EUR'){
  if(!Array.isArray(pair))return null;
  const [usd,eur]=pair;
@@ -50,24 +55,34 @@ function comparison(a,model,key,weight=1){
  if(!positive(lo)||!positive(hi)||!positive(fx)||hi<lo)return;
  return {kind:'estimate',method:'comparison',reference:key,source,eur:Math.sqrt(lo*hi)*weight/fx,band:a.slice(0,3)};
 }
-export function collectible(model,region,code,g,set,name,profile){
+export function collectible(model,region,code,g,set,name,profile,hasPeer=false){
  const list=model.guides?.items;
  if(!list||!g||region==='MD')return;
  const full=numberOf(code);
  const setName=region+'|'+label(set)+'|';
  const key=(full?region+'|'+full:setName+label(name))+'|'+grade(g);
- if(list[key])return comparison(list[key],model,key);
+ const demandFactor=(a,scale,bound)=>{
+  const d=profile?.[0],w=Number.isFinite(d)?clamp((d-8)/scale,-bound,bound):0;
+  return (a[1]/a[0])**w;
+ };
+ if(list[key]){
+  const a=list[key];
+  const tier=['foil20','foil25','foilpr','colour'].includes(a[3]);
+  return comparison(a,model,key,tier?demandFactor(a,40,.2):1);
+ }
  if(!full){
   const k=setName+'*|'+grade(g);
   return comparison(list[k],model,k);
  }
  // A specified family is weaker than a matched issue. Adjust the centre
  // within its interval using the card's public interest score.
- const series=region+'|'+full.split('-')[0]+'-*|'+grade(g);
- const a=list[series];
- if(a){
-  const d=profile?.[0],w=Number.isFinite(d)?clamp((d-8)/18,-.34,.34):0;
-  return comparison(a,model,series,(a[1]/a[0])**w);
+ const prefix=full.split('-')[0];
+ const locale=full.match(/-(JP|KR|SC|AE)/)?.[1];
+ const candidates=locale?[prefix+'-'+locale+'*',prefix+'-*']:[prefix+'-*'];
+ if(locale&&!hasPeer)candidates.push('*-'+locale+'*');
+ for(const mask of candidates){
+  const series=region+'|'+mask+'|'+grade(g),a=list[series];
+  if(a)return comparison(a,model,series,demandFactor(a,18,.34));
  }
 }
 export function sealedGuide(model,region,name,kind){

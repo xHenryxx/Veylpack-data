@@ -39,7 +39,7 @@ test('parallel peers respond to interest, never to an unrelated print',()=>{
  const rar='Normal Parallel Rare';
  assert(jp('PC2-010',rar,5).eur<jp('PC2-010',rar,10).eur);
  assert.equal(jp('PC1-005',rar,5).eur,jp('PC1-005',rar,10).eur);
- assert(!jp('PC2-010','Common'));assert(!jp('PC20-010',rar));
+ assert.equal(jp('PC2-010','Common').source,'round');assert(!jp('PC20-010',rar));
 });
 test('new observations displace both the card and the unit comparison',()=>{
  const cards=[{id:12,name:'Example'},{id:13,name:'Peer',card_sets:[{set_name:'Peer Pack',set_rarity:'Rare',set_code:'T-01'}]}];
@@ -52,4 +52,27 @@ test('new observations displace both the card and the unit comparison',()=>{
  assert(!('e|'+c in b.valuation));assert(!('p|x' in b.valuation));
  assert.equal(b.valuation['i|OCG|12'][0],6251);
  assert.equal(b.units[p],83);
+});
+test('serial art, numbered reissue, local finishes and low-information priors are scoped',()=>{
+ const gm='Grand Master Rare',pr='Prismatic Secret Rare';
+ assert.equal(Object.values(model.guides.items).filter(a=>a[3]==='serial').length,46);
+ for(const prefix of ['LOCH','LOCR','YAC1']){
+  for(let i=1;i<=(prefix==='YAC1'?10:18);i++){
+   const k=prefix+'-JP'+String(i).padStart(3,'0');
+   assert(jp(k,gm).eur>jp(k,pr).eur);
+   assert(!jp(k.replace('-JP','-AE'),gm));
+  }
+ }
+ assert(jp('TTPR-JP001','20th Secret Rare').eur>jp('QCLP-JP001','Quarter Century Secret Rare').eur);
+ assert(jp('25PP-JP011','Secret red Rare').eur>jp('25PP-KRB11','Secret red').eur);
+ assert(!jp('25PP-SC011','Secret red Rare'));
+ assert(!jp('25PP-KRA11',pr));
+ assert(jp('25PP-KRA11','Secret red').eur>jp('25PP-KRA01','Secret red').eur);
+ assert(jp('20CP-JPC02','20th Secret Rare').eur>jp('20CP-JPF09','20th Secret Rare').eur);
+ assert(jp('POTE-JP042',pr,12).eur>jp('POTE-JP042',pr,7).eur);
+ assert(jp('SET-JP015',pr,8));
+ assert(!collectible(model,'OCG','SET-JP015',pr,'','',[8],true));
+ assert(!jp('SET-SC015',pr));
+ assert(!jp('SET-JP015','Secret Rare'));
+ assert(sealedGuide(model,'OCG','Original Artwork Duel Set: Kaiba','bundle').eur>10);
 });

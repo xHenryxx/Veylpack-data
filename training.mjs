@@ -148,7 +148,7 @@ export function valueCatalog(data,catalog,model,products){
  const count={},issueValues=new Map();
  const individual=(region,code,set)=>!code&&region==='TCG'&&displayPiece(set)?
   amount([data.units['usd|'+unitId(region,set,'bundle')],data.units[unitId(region,set,'bundle')]],model.usd):null;
- const comparable=r=>individual(r.region,r.code,r.set)||collectible(model,r.region,r.code,r.g,r.set,r.name,catalog.levels[r.id])?.eur;
+ const comparable=r=>individual(r.region,r.code,r.set)||collectible(model,r.region,r.code,r.g,r.set,r.name,catalog.levels[r.id],positive(adjustments[r.key]?.[0]))?.eur;
  for(const [id,p] of Object.entries(catalog.levels))values['c|'+id]=p;
  for(const [key,y] of Object.entries(catalog.years))values['y|'+key]=y;
  const adjustments={...refineFinishes(data,catalog,model),...data.adjusted};

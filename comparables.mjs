@@ -2,6 +2,7 @@
 // The endpoints are rounded scenarios in the given currency, not bid / ask,
 // confidence intervals or executable quotes. See EVIDENCE.md for each group.
 import {label,grade,unitId} from './valuation.mjs';
+import {collectors} from './collector-tiers.mjs';
 export function guides(){
  const items={},unit={},asOf='2026-12-26';
  const add=(db,key,source,currency,lo,hi)=>{
@@ -256,7 +257,7 @@ export function guides(){
   ['Yu-Gi-Oh! The Dark Side of Dimensions Duel Set',3600,13700]
  ])sealed(n,'bundle','event',a,b);
  for(const number of ['001','002']){
-  jp('20DS-JP'+number,'20th Secret Rare','event',4400,8500);
+  jp('20DS-JP'+number,'20th Secret Rare','foil20',...(number==='002'?[12000,22500]:[4400,8500]));
   jp('25DS-JP'+number,qc,'event',2900,6200);
  }
  jp('DDS1-JP001',pr,'event',1400,5400);
@@ -285,5 +286,6 @@ export function guides(){
   sealed(name,'pack','sealed',6900,15500);
   sealed(name,'box','sealed',250000,855000);
  }
+ collectors({jp,loose,sealed});
  return {items,unit,asOf};
 }

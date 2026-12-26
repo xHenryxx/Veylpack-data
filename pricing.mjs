@@ -33,13 +33,20 @@ function plain(x){
 }
 export function matches(cards,singles,sealed,guide,csv,products=[]){
  const offers=new Map(guide.map(x=>[x.idProduct,[x.avg,x.avg30,x.avg7].find(valid)]));
- const exp=new Map(),cm=new Map(),cmProducts=new Map(),us=new Map(),usProducts=new Map();
+ const korea=new Map(),exp=new Map(),cm=new Map(),cmProducts=new Map(),us=new Map(),usProducts=new Map();
  const prices={},units={},refs={},hints={};
  for(const x of sealed){
   const kind=({6:'pack',42:'box',28:'deck',36:'deck',31:'bundle',34:'bundle',37:'bundle'})[x.idCategory];
   if(!kind||lot.test(x.name))continue;
   if(x.idCategory===42&&x.name==='Retro Pack (2024 Reprint) Mini Box (4x Booster)'){
    unique(cmProducts,unitId('TCG','Retro Pack — Box (NA, 2024)','bundle'),[offers.get(x.idProduct),x.idProduct]);continue;
+  }
+  const korean=x.name.match(/^(.+) \(Korean\) Booster( Box)?$/i);
+  if(korean&&kind===(korean[2]?'box':'pack')){
+   const set=title(korean[1]),k=unitId('OCG',set,kind)+'|edition:kr';
+   unique(cmProducts,k,[offers.get(x.idProduct),x.idProduct]);
+   korea.set(set,!korea.has(set)||korea.get(set)===x.idExpansion?x.idExpansion:null);
+   continue;
   }
   const name=x.name.replace(east,'');
   if(imported.test(name))continue;
@@ -95,6 +102,18 @@ export function matches(cards,singles,sealed,guide,csv,products=[]){
   names.set(set,(names.get(set)||0)+1);
  }
  let direct=0,ambiguous=0,exceptional=0,ocg=0;
+ // Korean products have their own CM expansion and actual Korean number.
+ // Never infer that number, name or grade from the Asian-English checklist.
+ const koreanIssues=new Map(),koreanSets=new Map();
+ for(const p of products)if(p.market==='OCG'&&p.kr?.length&&korea.get(title(p.name)))
+   unique(koreanSets,korea.get(title(p.name)),p.kr);
+ for(const [expansion,rows] of koreanSets)for(const [id,g,code,,,name] of rows||[])
+   unique(koreanIssues,expansion+'|'+label(name),id&&g&&name&&/-KR?\d+$/.test(code)?printId('OCG',id,code,g):null);
+ for(const [item,key] of koreanIssues){
+  const pair=cm.get(item);
+  if(!key||!valid(pair?.[0]))continue;
+  add(key,[null,+pair[0]],'CM:'+pair[1]);ocg++;
+ }
  function lookup(region,id,raw,product,code,g,prior,extra=false,locale){
   if(!id||!raw||!product||!code||!g)return;
   const name=label(raw),base=region+'|'+title(product),set=base+'|'+name;
