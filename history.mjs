@@ -5,6 +5,14 @@ import assert from 'node:assert/strict';
 
 const read = file => JSON.parse(readFileSync(new URL(file, import.meta.url)));
 export const reviewed = read('reviewed-lists.json');
+const goat = read('goat.json');
+const exceptions = {
+  // GX manga 9 has a one-year transcription error in the supplier data.
+  33574806: ['2012-08-07'],
+  // First OCG dates missing in the card API, including an announced release.
+  24056179: [null, '2026-06-19'], 88288421: [null, '2026-09-26'],
+  59106048: [null, '2026-07-03'], 100296303: [null, '2027-02-04']
+};
 export const texts = read('card-versions.json');
 export const regulationUrl = (region, when = 'current') =>
   'https://dawnbrandbots.github.io/yaml-yugi-limit-regulation/' + region.toLowerCase() + '/' + when + '.vector.json';
@@ -23,7 +31,7 @@ export function releaseDates(cards, archive, cardSets) {
   });
   const extract = key => JSON.parse(Buffer.from(members[key + '.json']).toString());
   const byCid = new Map(), byPasscode = new Map(), byName = new Map(), byKey = new Map();
-  const records = {};
+  const records = {}, excluded = new Set(), permitted = new Set();
   for (const card of cards) {
     if (!number(card.id) || ['Skill Card', 'Token'].includes(card.type)) continue;
     const meta = card.misc_info?.[0] || {};
@@ -38,6 +46,7 @@ export function releaseDates(cards, archive, cardSets) {
     if (!id) continue;
     if (number(cid) && !byCid.has(cid)) byCid.set(cid, id);
     byKey.set(c.id, id);
+    (c.illegal ? excluded : permitted).add(id);
   }
   const setDates = new Map(), previewDates = new Map(), terminal = new Set();
   for (const s of cardSets) {
@@ -46,20 +55,23 @@ export function releaseDates(cards, archive, cardSets) {
     else if (/sneak (?:preview|peek)|premiere!/i.test(s.set_name)) {
       if (!previewDates.has(s.set_code)) previewDates.set(s.set_code, new Set());
       previewDates.get(s.set_code).add(s.tcg_date);
-    } else if (!/terminal|shonen jump|judge|promo|tournament prize|championship|advent calendar/i.test(s.set_name)
-        && !/^(?:JUMP|SJM|YCSW|HL\d)/.test(s.set_code)) {
+    } else if ((/^(?:Shonen Jump .+(?:subscription bonus|Issue \d+ promotional card)|Yu-Gi-Oh! .+ Volume \d+ promotional card|Yu-Gi-Oh! The Falsebound Kingdom promotional cards)$/i.test(s.set_name))
+        || (!/terminal|shonen jump|judge|promo|tournament prize|championship|advent calendar/i.test(s.set_name)
+        && !/^(?:JUMP|SJM|YCSW|HL\d)/.test(s.set_code))) {
       setDates.set(s.set_name, s);
     }
   }
   for (const set of extract('sets')) {
-    if (/sneak (?:preview|peek)|duel terminal|premiere!/i.test(set.name.en)) continue;
+    if (/sneak (?:preview|peek)|premiere!|^The Lost Art Promotion$|^Yu-Gi-Oh! GX Duel Academy Bundles$/i.test(set.name.en)) continue;
+    // Japanese tournaments did allow their Duel Terminal originals.
+    const terminalOnly = /duel terminal/i.test(set.name.en);
     for (const printing of set.contents) {
       let tcg, ocg;
       for (const l of printing.locales || []) {
         const d = set.locales?.[l]?.date;
         if (!day(d)) continue;
         if (l === 'jp' && printing.formats.includes('ocg') && d >= older.OCG) ocg = first(ocg, d);
-        if (['na','en','eu','it','fr','pt','fc','oc','sp','de'].includes(l) &&
+        if (!terminalOnly && ['na','en','eu','it','fr','pt','fc','oc','sp','de'].includes(l) &&
             printing.formats.includes('tcg') && d >= older.TCG) tcg = first(tcg, d);
       }
       if (!tcg && !ocg) continue;
@@ -93,6 +105,10 @@ export function releaseDates(cards, archive, cardSets) {
     const ignorePreview = participation && t > meta.tcg_date && Date.parse(t) - Date.parse(meta.tcg_date) <= 21 * 86400000;
     if (day(meta.tcg_date) && meta.tcg_date >= older.TCG && !terminalFirst && !ignorePreview) t = first(t, meta.tcg_date);
     if (day(meta.ocg_date) && meta.ocg_date >= older.OCG) o = first(o, meta.ocg_date);
+    if (excluded.has(card.id) && !permitted.has(card.id)) result['unplayable|' + card.id] = true;
+    const known = exceptions[card.id];
+    if (known?.[0]) t = known[0];
+    if (known?.[1]) o = first(o,known[1]);
     if (t || o) result['release|' + card.id] = [t || null, o || null];
   }
   return { byCid, result };
@@ -124,6 +140,11 @@ export function mergePrevious(previous, current) {
 }
 
 export function checked(data) {
+  if (data['pool|GOAT']) {
+    const ids = data['pool|GOAT'];
+    assert(ids.length === 1699 && new Set(ids).size === ids.length);
+    for (const id of ids) assert(data['release|' + id]?.[0] <= '2005-08-17' && !data['unplayable|' + id]);
+  }
   for (const [key, bands] of Object.entries(data)) {
     if (!key.startsWith('list|')) continue;
     const index = key.startsWith('list|TCG|') ? 0 : 1;
@@ -138,6 +159,9 @@ export async function history(cards, archive, sets, json, now = Date.now()) {
   const {byCid, result} = releaseDates(cards, archive, sets);
   assert(Object.keys(result).length >= 13800);
   Object.assign(result, reviewed);
+  result['pool|GOAT'] = goat;
+  // The one-off Make-A-Wish grant is not a public release in the Edison pool.
+  result['exclude|EDISON'] = [68811206];
   for (const [id, text] of Object.entries(texts)) result['version|' + id] = text;
   for (const region of ['TCG','OCG']) {
     const last = Object.keys(reviewed).filter(k => k.startsWith('list|' + region + '|')).sort().at(-1);

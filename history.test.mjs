@@ -109,3 +109,29 @@ test('Partial source responses preserve dated records and incoming CID lists fai
   ids.delete(4);
   assert.throws(()=>asList(record,ids));
 });
+
+test('Promo titles, Japanese machine releases and licensed issues missing from the single-card source', () => {
+  const cards = [
+    {id: 20,name:'Promotional',misc_info:[{tcg_date:'2011-06-21'}],
+      card_sets:[{set_name:'Shonen Jump March 2010 subscription bonus',set_code:'JUMP-EN034'}]},
+    {id: 21,name:'Machine'}, {id: 22,name:'Prize'}, {id:23,name:'Imported'},
+    {id: 33574806,name:'Manga 9',misc_info:[{tcg_date:'2011-08-07'}]}
+  ];
+  const archive = zipSync({
+    'cards.json':strToU8(JSON.stringify(cards.map(c=>({id:'c'+c.id,illegal:c.id===22,passwords:[String(c.id)]})))),
+    'sets.json':strToU8(JSON.stringify([
+      {name:{en:'Duel Terminal 1'},locales:{jp:{date:'2008-03-12'},en:{date:'2010-01-29'}},
+        contents:[{locales:['jp','en'],formats:['ocg','tcg'],cards:[{card:'c21'}]}]},
+      {name:{en:"Duelist's Advance"},locales:{fr:{date:'2025-07-03'}},
+        contents:[{locales:['fr'],formats:['tcg'],cards:[{card:'c23'}]}]}
+    ]))
+  });
+  const {result} = releaseDates(cards,archive,[
+    {set_name:'Shonen Jump March 2010 subscription bonus',tcg_date:'2010-03-01',set_code:'JUMP'},
+    {set_name:'Shonen Jump May 2006 subscription bonus',tcg_date:'2006-05-01',set_code:'JUMP'}]);
+  assert.deepEqual(result['release|20'],['2010-03-01',null]);
+  assert.deepEqual(result['release|21'],[null,'2008-03-12']);
+  assert.equal(result['unplayable|22'],true);
+  assert.deepEqual(result['release|23'],['2025-07-03',null]);
+  assert.deepEqual(result['release|33574806'],['2012-08-07',null]);
+});
