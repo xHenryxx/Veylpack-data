@@ -4,6 +4,7 @@ import {createHash,verify} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {cm,ygo,fx,archive,market,currency,catalog} from './sources.mjs';
 import {collect} from './tcgcsv.mjs';
+import {history,mergePrevious,checked} from './history.mjs';
 const repo='xHenryxx/Veylpack-data',base='https://github.com/'+repo+'/releases/download/';
 const sha=b=>createHash('sha256').update(b).digest('hex');
 const now=Date.now(),tag='vdata-'+now;
@@ -39,11 +40,12 @@ async function publish(k,data,confirmed=false){
   for(const id of x.drop)delete values[id];
   if(prev===steps.at(-1))Object.assign(gone,x.missing);
  }
+ if(k==='history')data=checked(mergePrevious(values,data));
  const n=Object.keys(data).length;
  assert(n>=Object.keys(values).length*.92,'Unexpected decrease '+k);
  // Limit replay cost for the learned index. Compaction is a new signed
  // snapshot, never an in-place replacement of a published asset.
- const compact=k==='valuation'&&steps.length>=14;
+ const compact=(k==='valuation'||k==='history')&&steps.length>=14;
  const up={},drop=[],missing={};
  for(const [id,value] of Object.entries(data))if(compact||JSON.stringify(values[id])!==JSON.stringify(value))up[id]=value;
  for(const id in values)if(!compact&&!Object.hasOwn(data,id)){
@@ -74,6 +76,7 @@ const cards=async()=>{const c=db??=(await json(ygo)).data;assert(c.length>13000)
 await attempt('currency',12,async()=>({fx:await exchange()}));
 await attempt('prices',12,async()=>market(await cards(),(await json(cm+'productList/products_singles_3.json')).products,
  (await json(cm+'productList/products_nonsingles_3.json')).products,(await json(cm+'priceGuide/price_guide_3.json')).priceGuides,await collect(),await aggregate(),await exchange()));
+await attempt('history',12,async()=>({history:await history(await cards(),await aggregate(),await json('https://db.ygoprodeck.com/api/v7/cardsets.php'),json,now)}));
 await attempt('catalog',168,async()=>catalog(await cards(),await aggregate()));
 if(errors.length)await fs.writeFile('failed',errors.join(', '));
 if(!Object.keys(state.streams).length||(!latest&&errors.length))throw Error('Incomplete initial data');

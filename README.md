@@ -2,6 +2,8 @@
 
 Independent, free fan project. The signed data feed contains no installers, user profiles or signing secrets. The GPL-3.0-only license applies to the publisher. Third-party data and images remain subject to their own terms. Yu-Gi-Oh! and its artwork belong to the respective rights holders.
 
+See the [regional history and effect text ledger](HISTORY.md) for the optional historical stream, its sources and its release rules.
+
 GitHub Actions checks prices and EUR/USD/JPY/KRW every twelve hours and catalog data every week. Extra scheduled checks catch missed runs. A manual workflow dispatch refreshes all domains. A failure keeps the last good stream and opens a tracking issue. Schedules are best effort and depend on GitHub Actions availability.
 
 The latest release contains head.json. Verify its exact UTF-8 body with data.pub (Ed25519) before processing any data. Each stream lists compressed record changes with size and SHA-256. Replay only missing steps. Catalogue deletions require two valid snapshots. Pricing is a coherent snapshot across prices, units and valuation. After the completeness checks pass, removed observations yield to current estimates and incoming observations replace estimates in the same signed release. A failed attempt retains the preceding pricing snapshot. The valuation chain is periodically compacted to cap replay costs.
